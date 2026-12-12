@@ -8,6 +8,8 @@ test calibration ... bench:     2,000,000 ns/iter (+/- 10,000)
 test decode/png16-2mp ... bench:       5,000,000 ns/iter (+/- 1)
 test lab/ssim-1mp ... bench:   1.5 ns/iter (+/- 0)
 \u001b[1mtest\u001b[0m colored  ...  bench:  7 ns/iter (+/- 1)
+test interrupted ... Criterion.rs ERROR: error: Failed to access file "x/sample.json"
+bench:   9 ns/iter (+/- 1)
 something else
 `;
 
@@ -18,6 +20,7 @@ describe('benchmarks', () => {
       'decode/png16-2mp': 5_000_000,
       'lab/ssim-1mp': 1.5,
       colored: 7,
+      interrupted: 9,
     });
   });
 

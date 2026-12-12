@@ -8,7 +8,7 @@
  *   --record  store the results as the baseline of this machine type
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -28,6 +28,8 @@ const record = process.argv.includes('--record');
 const timing = quick
   ? ['--warm-up-time', '0.5', '--measurement-time', '1', '--sample-size', '10']
   : ['--warm-up-time', '2', '--measurement-time', '5', '--sample-size', '30'];
+// A partially restored criterion history (CI caches) breaks its output.
+rmSync(join(root, 'target', 'criterion'), { recursive: true, force: true });
 const output = execFileSync(
   'cargo',
   [

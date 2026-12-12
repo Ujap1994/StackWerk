@@ -15,14 +15,16 @@ export function stripAnsi(text) {
   return text.replace(/\u001b\[[0-9;]*m/gu, '');
 }
 
-/** Parses lines like `test name ... bench: 1,234 ns/iter (+/- 56)`. */
+/**
+ * Parses criterion's bencher output: `test name ... bench: 1,234 ns/iter`.
+ * Criterion may print a message between the name and the timing, even across
+ * lines, so the two are matched separately.
+ */
 export function parseBencher(text) {
   const results = {};
-  for (const line of stripAnsi(text).split(/\r?\n/u)) {
-    const match = /^\s*test\s+(\S+)\s+\.\.\.\s+bench:\s+([\d,.]+)\s+ns\/iter/u.exec(line);
-    if (match !== null) {
-      results[match[1]] = Number(match[2].replaceAll(',', ''));
-    }
+  const pattern = /test\s+(\S+)\s+\.\.\.[\s\S]*?bench:\s+([\d,.]+)\s+ns\/iter/gu;
+  for (const match of stripAnsi(text).matchAll(pattern)) {
+    results[match[1]] = Number(match[2].replaceAll(',', ''));
   }
   return results;
 }
