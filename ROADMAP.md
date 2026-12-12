@@ -327,7 +327,7 @@ depends on.
 
 - [x] Image model: planar `f32` buffers, tiles with apron, memory-budget
       manager, memory-mapped scratch spill for large stacks.
-- [ ] Decoders: TIFF (8/16/32-bit float; none, LZW, Deflate, PackBits; strips
+- [x] Decoders: TIFF (8/16/32-bit float; none, LZW, Deflate, PackBits; strips
       and tiles; BigTIFF), JPEG (with EXIF orientation), PNG (8/16-bit), WebP.
 - [ ] RAW via LibRaw behind an own FFI wrapper: neutral settings (camera white
       balance, no auto brightness, linear 16-bit), selectable demosaic quality;
@@ -582,7 +582,7 @@ Goal: process many stacks without babysitting.
 
 | #   | Decision                                                                                                   | Default                                                            |
 | --- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| D1  | License                                                                                                    | MIT                                                                |
+| D1  | License                                                                                                    | **Decided (2026-12-12): MIT**                                      |
 | D2  | Code signing (Apple Developer ID about 99 USD/year for notarization; free open-source signing for Windows) | None; macOS ad-hoc signed; README explains the first-start warning |
 | D3  | HEIF/HEIC input                                                                                            | Deferred                                                           |
 | D4  | Store channels (Flathub, Snap Store, winget, Homebrew)                                                     | GitHub Releases only                                               |

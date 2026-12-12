@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine image core: planar 32-bit float images, tiled processing with an
   apron (tile-by-tile results equal whole-image results), a shared memory
   budget and memory-mapped scratch files for large stacks.
+- Image decoders for TIFF (8/16/32-bit integer, 16/32/64-bit float; none,
+  LZW, Deflate and PackBits compression; strips and tiles; BigTIFF), JPEG,
+  PNG (8/16-bit, palette) and WebP (lossy and lossless). Pictures are turned
+  upright according to their EXIF orientation; embedded ICC profiles and EXIF
+  data are kept. Damaged or hostile files produce an error, never a crash.
 
 ## [0.1.0] - 2026-12-12
 

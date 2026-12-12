@@ -1,0 +1,28 @@
+[package]
+name = "stackwerk-io"
+description = "Image decoders and encoders of the StackWerk engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+stackwerk-core.workspace = true
+tiff = "0.11"
+png = "0.18"
+zune-jpeg = "0.4"
+zune-core = "0.4"
+image-webp = "0.2"
+kamadak-exif = "0.6"
+half = "2"
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[lints]
+workspace = true
