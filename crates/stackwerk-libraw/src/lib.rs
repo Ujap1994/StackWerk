@@ -151,7 +151,7 @@ fn text(chars: &[c_char]) -> String {
     let bytes: Vec<u8> = chars
         .iter()
         .take_while(|&&c| c != 0)
-        .map(|&c| c.cast_unsigned())
+        .map(|&c| c.to_ne_bytes()[0]) // c_char is i8 or u8 depending on the target
         .collect();
     String::from_utf8_lossy(&bytes).trim().to_owned()
 }
