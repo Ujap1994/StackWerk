@@ -1,0 +1,286 @@
+name: Release
+
+# A version tag (v1.2.3) builds every package, smoke-tests it and publishes a
+# GitHub release with exactly 31 assets (ROADMAP §7). A manual run builds
+# everything and keeps the files as workflow artifacts; it only publishes when
+# "publish" is ticked.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release (otherwise build and test only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  LEFTHOOK: '0'
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Read version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == 0.* || "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag matches the version in every manifest
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/version.mjs check "$GITHUB_REF_NAME"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            node scripts/release-notes.mjs "${{ steps.version.outputs.version }}" --out release-notes.md
+          else
+            node scripts/release-notes.mjs "${{ steps.version.outputs.version }}" --out release-notes.md --allow-unreleased
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            builder: --win --x64
+            app: release/win-unpacked/StackWerk.exe
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            builder: --win --arm64
+            app: release/win-arm64-unpacked/StackWerk.exe
+          - name: macos
+            os: macos-latest
+            target: universal
+            builder: --mac
+            app: release/mac-universal/StackWerk.app/Contents/MacOS/StackWerk
+          - name: linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            builder: --linux --x64
+            arch: x64
+            app: release/linux-unpacked/stackwerk
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            builder: --linux --arm64
+            arch: arm64
+            app: release/linux-arm64-unpacked/stackwerk
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Rust toolchain and targets
+        run: |
+          rustup toolchain install
+          if [ "${{ matrix.target }}" = universal ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          else
+            rustup target add "${{ matrix.target }}"
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+      - run: npm ci
+      - name: Download Electron
+        run: |
+          for attempt in 1 2 3 4 5; do
+            node node_modules/electron/install.js && exit 0
+            echo "Electron download failed (attempt $attempt), retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+
+      - name: Linux packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm libarchive-tools ruby ruby-dev build-essential xvfb flatpak flatpak-builder squashfs-tools
+          sudo gem install --no-document fpm
+          # electron-builder's core24 snaps need snapcraft 8. The Snap Store is
+          # sometimes unreachable from the runners for hours: try for about
+          # ten minutes; if it stays away, the other Linux packages are built
+          # without the snap (add it later with release-snap.yml).
+          snap_ok=false
+          for attempt in $(seq 1 10); do
+            if sudo snap install core24 && sudo snap install snapcraft --classic --channel=8.x/stable; then
+              snap_ok=true
+              break
+            fi
+            echo "Snap Store not reachable (attempt $attempt); retrying in 60 s."
+            sleep 60
+          done
+          echo "SNAP_AVAILABLE=$snap_ok" >> "$GITHUB_ENV"
+          if [ "$snap_ok" = false ]; then
+            echo "::warning::The Snap Store is unreachable: this build has no snap package."
+          fi
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.electronjs.Electron2.BaseApp//25.08
+
+      - name: Build native engine
+        run: |
+          if [ "${{ matrix.target }}" = universal ]; then
+            node scripts/build-native.mjs --release --universal
+          else
+            node scripts/build-native.mjs --release --target ${{ matrix.target }}
+          fi
+
+      - name: Build app
+        run: npm run build -w @stackwerk/desktop
+
+      - name: Package
+        working-directory: apps/desktop
+        env:
+          USE_SYSTEM_FPM: 'true'
+        run: |
+          if [ "${SNAP_AVAILABLE:-true}" = false ]; then
+            npx electron-builder --linux AppImage deb rpm pacman tar.gz flatpak --${{ matrix.arch }} --publish never
+          else
+            npx electron-builder ${{ matrix.builder }} --publish never
+          fi
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: STACKWERK_USER_DATA_DIR="$(mktemp -d)" xvfb-run --auto-servernum "${{ matrix.app }}" --smoke-test --no-sandbox
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        run: STACKWERK_USER_DATA_DIR="$(mktemp -d)" "${{ matrix.app }}" --smoke-test
+
+      - name: Smoke test (macOS universal, arm64, x64)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        run: |
+          for app in release/mac-universal release/mac-arm64; do
+            STACKWERK_USER_DATA_DIR="$(mktemp -d)" "$app/StackWerk.app/Contents/MacOS/StackWerk" --smoke-test
+          done
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            STACKWERK_USER_DATA_DIR="$(mktemp -d)" release/mac/StackWerk.app/Contents/MacOS/StackWerk --smoke-test
+          else
+            echo "Rosetta is not available; skipping the x64 smoke test."
+          fi
+
+      - name: Command-line tool
+        run: |
+          if [ "${{ matrix.target }}" = universal ]; then
+            node scripts/package-cli.mjs --target aarch64-apple-darwin
+            node scripts/package-cli.mjs --target x86_64-apple-darwin
+          else
+            node scripts/package-cli.mjs --target ${{ matrix.target }}
+          fi
+
+      - name: Collect packages
+        working-directory: apps/desktop/release
+        run: |
+          mkdir -p ../dist
+          shopt -s nullglob
+          for file in *.exe *.dmg *.zip *.AppImage *.deb *.rpm *.pacman *.tar.gz *.snap *.flatpak; do
+            # Uniform architecture names (deb says amd64, rpm/AppImage x86_64/aarch64).
+            name="$(echo "$file" | sed -E 's/-linux-(amd64|x86_64)\./-linux-x64./; s/-linux-aarch64\./-linux-arm64./')"
+            cp "$file" "../dist/$name"
+          done
+          ls -la ../dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.name }}
+          path: apps/desktop/dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub release
+    needs: [prepare, build]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Exactly the 31 expected assets
+        id: assets
+        run: |
+          set +e
+          node scripts/check-assets.mjs "$VERSION" dist
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 3 = only snaps missing (Snap Store outage): publish the rest, fail below.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then
+            exit "$code"
+          fi
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "StackWerk $VERSION" \
+            --notes-file release-notes.md \
+            "${flags[@]}"
+      - name: Snap packages missing
+        if: steps.assets.outputs.code == '3'
+        run: |
+          echo "::error::The release is published without its snap packages. Run the 'Release snap' workflow for v$VERSION (x64 and arm64)."
+          exit 1

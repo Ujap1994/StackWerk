@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  LEFTHOOK: '0'
+  # Branch coverage needs nightly Rust; this date is pinned for reproducibility.
+  COVERAGE_TOOLCHAIN: nightly-2026-12-01
+
+jobs:
+  lint:
+    name: Lint, licenses, privacy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: ESLint, TypeScript, Stylelint, markdownlint, Prettier, rustfmt, Clippy
+        run: npm run lint
+      - name: npm licenses
+        run: npm run licenses
+      - name: Personal data
+        run: npm run privacy
+      - name: Third-party notices are up to date
+        run: npm run notices -- --check
+      - name: Commit messages (Conventional Commits)
+        if: github.event_name == 'pull_request'
+        run: npx commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}"
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: cargo-deny (licenses, advisories, sources)
+        uses: EmbarkStudios/cargo-deny-action@v2
+
+  docs:
+    name: Documentation site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:build
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Rust toolchains (pinned stable and coverage nightly)
+        run: |
+          rustup toolchain install
+          rustup toolchain install "$COVERAGE_TOOLCHAIN" --profile minimal --component llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - run: npm ci
+      - name: Cache Electron
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - name: Download Electron
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+        # GitHub's release downloads time out now and then: retry.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            node node_modules/electron/install.js && exit 0
+            echo "Electron download failed (attempt $attempt), retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+      - name: Build native engine
+        run: npm run build:native
+      - name: Rust tests with coverage
+        run: npm run coverage:rust
+      - name: Script tests with coverage
+        run: npm run coverage:scripts
+      - name: Unit and integration tests with coverage
+        run: npm run coverage:ts
+      - name: Coverage gate (this system)
+        run: npm run coverage:gate
+      - name: Build app
+        run: npm run build -w @stackwerk/desktop
+      - name: End-to-end tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm run test:e2e
+      - name: End-to-end tests
+        if: runner.os != 'Linux'
+        run: npm run test:e2e
+      - name: Collect coverage reports
+        if: always()
+        run: |
+          mkdir -p coverage-reports
+          cp coverage/rust.lcov "coverage-reports/rust-${{ runner.os }}.lcov" || true
+          cp coverage/scripts.lcov "coverage-reports/scripts-${{ runner.os }}.lcov" || true
+          cp apps/desktop/coverage/lcov.info "coverage-reports/ts-${{ runner.os }}.lcov" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-${{ runner.os }}
+          path: coverage-reports/
+          retention-days: 14
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-${{ runner.os }}
+          path: |
+            apps/desktop/test-results/
+            apps/desktop/playwright-report/
+          retention-days: 7
+
+  coverage:
+    name: Coverage (merged, 100 %)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: coverage-reports
+          merge-multiple: true
+      - name: Lines and branches across Windows, macOS and Linux
+        run: node scripts/coverage-gate.mjs coverage-reports/*.lcov
