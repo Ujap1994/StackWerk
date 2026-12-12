@@ -47,7 +47,9 @@ jobs:
         run: |
           mkdir -p "corpus/$TARGET"
           cp seeds/"$TARGET"/* "corpus/$TARGET/"
-          cargo "+$FUZZ_TOOLCHAIN" fuzz run "$TARGET" "corpus/$TARGET" -- \
+          # -O: the release configuration that ships (third-party debug
+          # assertions are not part of it; our own code is tested in debug).
+          cargo "+$FUZZ_TOOLCHAIN" fuzz run -O "$TARGET" "corpus/$TARGET" -- \
             -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb=4096 -timeout=30
       - name: Keep crashes
         if: failure()

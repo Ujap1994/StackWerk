@@ -82,12 +82,14 @@ pipeline.
 `decode` (every decoder, formats detected by content), `raw` (LibRaw behind
 StackWerk's wrapper) and `metadata` (EXIF parsing and rewriting). They start
 from small, self-made seed files in `fuzz/seeds/`. The **Weekly** workflow
-runs each target for ten minutes and keeps any crash as an artifact.
+runs each target for ten minutes in the release configuration that ships
+(`cargo fuzz run -O`) and keeps any crash as an artifact. Inputs found by
+fuzzing become regression tests in `crates/stackwerk-io/tests/fuzz-regressions/`.
 
 ```bash
 cd fuzz
 mkdir -p corpus/decode && cp seeds/decode/* corpus/decode/
-cargo +nightly fuzz run decode corpus/decode -- -max_total_time=60
+cargo +nightly fuzz run -O decode corpus/decode -- -max_total_time=60
 ```
 
 Image-quality and performance gates for alignment and fusion join with
