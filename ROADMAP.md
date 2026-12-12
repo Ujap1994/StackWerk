@@ -357,7 +357,7 @@ depends on.
       performance job.
 - [x] Local reference-stack runner: decodes the maintainer's private stack and
       reports time and memory (never committed).
-- [ ] Fuzzing of all decoders (`cargo fuzz`).
+- [x] Fuzzing of all decoders (`cargo fuzz`).
 - [x] CLI: `stackwerk info`, `stackwerk convert`.
 
 Exit criteria: round-trip tests for every format; generator and metrics in CI;

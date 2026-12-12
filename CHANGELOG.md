@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subsampling, metadata and RAW options; `stackwerk benchmark decode` reports
   decode time and peak memory per file.
 
+### Quality
+
+- Fuzzing of every decoder, LibRaw and the EXIF handling with cargo-fuzz,
+  run for ten minutes per target every week.
+
 ## [0.1.0] - 2026-12-12
 
 The foundation release: an empty but real app that is built, tested and

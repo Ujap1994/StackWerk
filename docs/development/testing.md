@@ -58,5 +58,19 @@ Exclusions are few and explicit:
 | Third-party notices up to date | `npm run notices -- --check`                                                             |
 | Workflows                      | `actionlint`                                                                             |
 
-Image-quality metrics, performance budgets, fuzzing and mutation testing join
-the gates with the image core (milestone M1).
+## Fuzzing
+
+`fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets:
+`decode` (every decoder, formats detected by content), `raw` (LibRaw behind
+StackWerk's wrapper) and `metadata` (EXIF parsing and rewriting). They start
+from small, self-made seed files in `fuzz/seeds/`. The **Weekly** workflow
+runs each target for ten minutes and keeps any crash as an artifact.
+
+```bash
+cd fuzz
+mkdir -p corpus/decode && cp seeds/decode/* corpus/decode/
+cargo +nightly fuzz run decode corpus/decode -- -max_total_time=60
+```
+
+Image-quality and performance gates for alignment and fusion join with
+milestones M2 and M3; mutation testing joins the weekly workflow later.

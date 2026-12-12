@@ -39,3 +39,9 @@ docs/.vitepress/dist/
 
 # Local deny list for the personal-data scan (never committed)
 .personal-data-denylist
+
+# Fuzzing (corpora and crashes stay local; CI keeps crashes as artifacts)
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/
