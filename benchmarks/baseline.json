@@ -83,6 +83,48 @@
         "ns": 428883632,
         "normalized": 59.36225590164175
       }
+    },
+    "linux-x64 AMD EPYC 9V74 80-Core Processor": {
+      "calibration": {
+        "ns": 6157240,
+        "normalized": 1
+      },
+      "decode/tiff16-deflate-2mp": {
+        "ns": 51766033,
+        "normalized": 8.407343712442588
+      },
+      "decode/png16-2mp": {
+        "ns": 50709907,
+        "normalized": 8.23581783396457
+      },
+      "decode/jpeg-2mp": {
+        "ns": 17433353,
+        "normalized": 2.8313583683598496
+      },
+      "decode/dng-linear-0.8mp": {
+        "ns": 13857250,
+        "normalized": 2.2505619400900403
+      },
+      "encode/tiff16-deflate-2mp": {
+        "ns": 391077553,
+        "normalized": 63.515073799299685
+      },
+      "encode/jpeg95-2mp": {
+        "ns": 91181417,
+        "normalized": 14.808813202019087
+      },
+      "color/srgb-to-working-2mp": {
+        "ns": 275001143,
+        "normalized": 44.663054063184155
+      },
+      "lab/defocus-512x384": {
+        "ns": 79159495,
+        "normalized": 12.856327672788456
+      },
+      "lab/ssim-1mp": {
+        "ns": 335866105,
+        "normalized": 54.54815875294775
+      }
     }
   }
 }
