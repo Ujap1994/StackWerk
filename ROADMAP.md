@@ -1,10 +1,10 @@
 # StackWerk Roadmap
 
-> **Status:** planning (2026-12-12). No code yet. Next: **M0 – Foundation and
-> delivery pipeline** (target release v0.1.0).
->
-> This roadmap is a living document. It is updated with every feature, and every
-> change is recorded in the [roadmap changelog](#13-roadmap-changelog).
+**Status:** M0 – Foundation and delivery pipeline in progress (2026-12-12),
+target release v0.1.0.
+
+This roadmap is a living document. It is updated with every feature, and every
+change is recorded in the [roadmap changelog](#13-roadmap-changelog).
 
 > **Pre-release software.** StackWerk is under active development and has not
 > reached version 1.0.0. Features may change, and results and project files may
@@ -55,34 +55,34 @@ StackWerk does **one thing**: focus stacking.
 
 ## 2. Guiding principles
 
-| # | Principle | What it means in practice |
-| --- | --- | --- |
-| 1 | **Image quality first** | Every method is measured against synthetic ground truth (PSNR, SSIM, ΔE2000, halo metric). Thresholds only get stricter. Processing runs in 32-bit float, linear light, color-managed. |
-| 2 | **Performance is a feature** | Streaming tile pipeline with bounded memory, GPU compute with CPU fallback, measurable budgets (§6) checked in CI. |
-| 3 | **Usability is mandatory** | Good defaults that work without touching a slider, drag-and-drop everywhere, live preview, undo for everything, explanations in the UI. |
-| 4 | **Stacking only** | No RAW editor, no generic photo editor. The result goes back to the user's editor. |
-| 5 | **Original work** | Written from scratch from published literature and own design; sources in `docs/PROVENANCE.md`; dependencies with compatible licenses only. |
-| 6 | **Tested to 100 %** | 100 % line and branch coverage, E2E on three operating systems, image-quality and performance gates, fuzzing, mutation testing. |
-| 7 | **Never lose work** | Crash-isolated engine, autosave, crash recovery, atomic writes, originals are never modified. |
-| 8 | **Private by default** | No telemetry, no account, works fully offline. The only network call is an optional update check. |
-| 9 | **Runs everywhere** | Windows, macOS and Linux, x64 and arm64, from one code base. |
+| #   | Principle                    | What it means in practice                                                                                                                                                              |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Image quality first**      | Every method is measured against synthetic ground truth (PSNR, SSIM, ΔE2000, halo metric). Thresholds only get stricter. Processing runs in 32-bit float, linear light, color-managed. |
+| 2   | **Performance is a feature** | Streaming tile pipeline with bounded memory, GPU compute with CPU fallback, measurable budgets (§6) checked in CI.                                                                     |
+| 3   | **Usability is mandatory**   | Good defaults that work without touching a slider, drag-and-drop everywhere, live preview, undo for everything, explanations in the UI.                                                |
+| 4   | **Stacking only**            | No RAW editor, no generic photo editor. The result goes back to the user's editor.                                                                                                     |
+| 5   | **Original work**            | Written from scratch from published literature and own design; sources in `docs/PROVENANCE.md`; dependencies with compatible licenses only.                                            |
+| 6   | **Tested to 100 %**          | 100 % line and branch coverage, E2E on three operating systems, image-quality and performance gates, fuzzing, mutation testing.                                                        |
+| 7   | **Never lose work**          | Crash-isolated engine, autosave, crash recovery, atomic writes, originals are never modified.                                                                                          |
+| 8   | **Private by default**       | No telemetry, no account, works fully offline. The only network call is an optional update check.                                                                                      |
+| 9   | **Runs everywhere**          | Windows, macOS and Linux, x64 and arm64, from one code base.                                                                                                                           |
 
 ## 3. Technology decision
 
 **Recommendation: Electron + TypeScript for the app, Rust for the image engine.**
 
-| Layer | Choice | Why |
-| --- | --- | --- |
-| Desktop shell | **Electron** (latest stable) | One UI code base for Windows, macOS and Linux on x64 and arm64; mature packaging for every format in §7; Playwright can drive it for E2E tests. |
-| UI | **TypeScript (strict) + React + Vite** | Largest ecosystem, excellent testing story (Vitest, Testing Library, Playwright), easy to build a modern, fluid UI. |
-| UI components | Own design system on CSS variables, accessible primitives (Radix UI, MIT), icons from an MIT icon set or own SVGs | Modern look, dark and light themes, keyboard and screen-reader accessible. |
-| Image viewer | **WebGL2** tiled renderer (WebGPU when stable in Electron on all targets) | Smooth 60 fps zoom and pan on 30–100 MP images, 16-bit float textures. |
-| Image engine | **Rust** (stable) | C/C++ speed with SIMD, safe parallelism (rayon), memory safety (corrupt files cannot crash the app), cross-compiles to all six targets. |
-| GPU compute | **wgpu** (WGSL shaders) | One code path for Metal (macOS), DirectX 12 (Windows) and Vulkan (Linux); CPU fallback for everything. |
-| Engine ↔ app | **napi-rs** native addon, running in an Electron utility process | Native speed, prebuilt per platform, a crash in the engine never takes down the UI. |
-| RAW decoding | **LibRaw** (used under its CDDL-1.0 option) behind a thin own Rust FFI wrapper | The proven open decoder for hundreds of cameras; neutral settings only. |
-| Color management | **lcms2** (MIT) | ICC profiles in and out, accurate conversions. |
-| Docs and website | **VitePress** on GitHub Pages | Markdown docs and landing page in one site, built in CI. |
+| Layer            | Choice                                                                                                            | Why                                                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop shell    | **Electron** (latest stable)                                                                                      | One UI code base for Windows, macOS and Linux on x64 and arm64; mature packaging for every format in §7; Playwright can drive it for E2E tests. |
+| UI               | **TypeScript (strict) + React + Vite**                                                                            | Largest ecosystem, excellent testing story (Vitest, Testing Library, Playwright), easy to build a modern, fluid UI.                             |
+| UI components    | Own design system on CSS variables, accessible primitives (Radix UI, MIT), icons from an MIT icon set or own SVGs | Modern look, dark and light themes, keyboard and screen-reader accessible.                                                                      |
+| Image viewer     | **WebGL2** tiled renderer (WebGPU when stable in Electron on all targets)                                         | Smooth 60 fps zoom and pan on 30–100 MP images, 16-bit float textures.                                                                          |
+| Image engine     | **Rust** (stable)                                                                                                 | C/C++ speed with SIMD, safe parallelism (rayon), memory safety (corrupt files cannot crash the app), cross-compiles to all six targets.         |
+| GPU compute      | **wgpu** (WGSL shaders)                                                                                           | One code path for Metal (macOS), DirectX 12 (Windows) and Vulkan (Linux); CPU fallback for everything.                                          |
+| Engine ↔ app     | **napi-rs** native addon, running in an Electron utility process                                                  | Native speed, prebuilt per platform, a crash in the engine never takes down the UI.                                                             |
+| RAW decoding     | **LibRaw** (used under its CDDL-1.0 option) behind a thin own Rust FFI wrapper                                    | The proven open decoder for hundreds of cameras; neutral settings only.                                                                         |
+| Color management | **lcms2** (MIT)                                                                                                   | ICC profiles in and out, accurate conversions.                                                                                                  |
+| Docs and website | **VitePress** on GitHub Pages                                                                                     | Markdown docs and landing page in one site, built in CI.                                                                                        |
 
 Rejected alternatives, in short: pure JavaScript/WebAssembly is several times
 slower and memory-limited for 100-frame stacks of 30+ MP; C++ with a large
@@ -92,7 +92,7 @@ to package for 24 formats and slow to start.
 
 ## 4. Architecture
 
-```
+```text
 ┌──────────────────────────── Electron app ─────────────────────────────┐
 │ Renderer (sandboxed, React)        Main process                       │
 │  - Filmstrip, viewer, inspector    - Single-instance lock, windows    │
@@ -135,7 +135,7 @@ Key design points:
 
 Repository layout (target):
 
-```
+```text
 apps/desktop/          Electron app (main, preload, renderer)
 crates/                Rust workspace (see above)
 assets/icon/           stackwerk.svg and generated icon sets
@@ -149,19 +149,19 @@ tests/e2e/             Playwright tests (also produce docs screenshots/videos)
 
 ### 5.1 CI gates (every push)
 
-| Gate | Tool | Threshold |
-| --- | --- | --- |
-| Formatting | Prettier, rustfmt | no diff |
-| Lint | ESLint (strict), Clippy (`-D warnings`, pedantic) | 0 findings |
-| Types | `tsc --noEmit` strict | 0 errors |
-| Unit + integration tests | Vitest, `cargo test` | all pass |
-| Coverage | Vitest, `cargo llvm-cov` | **100 % lines and branches** |
-| E2E | Playwright for Electron on Windows, macOS, Linux | all pass |
-| Image quality | stackwerk-lab suite | per-method thresholds (§6.3) |
-| Performance | criterion + end-to-end timings | ≤ 10 % regression |
-| i18n | key-set comparison DE ↔ EN | identical |
-| Licenses and advisories | `cargo deny`, JS license check, `npm audit` | allowed licenses only, no known high/critical advisory |
-| Anonymity | secret and personal-data scan of the diff | 0 findings |
+| Gate                     | Tool                                              | Threshold                                              |
+| ------------------------ | ------------------------------------------------- | ------------------------------------------------------ |
+| Formatting               | Prettier, rustfmt                                 | no diff                                                |
+| Lint                     | ESLint (strict), Clippy (`-D warnings`, pedantic) | 0 findings                                             |
+| Types                    | `tsc --noEmit` strict                             | 0 errors                                               |
+| Unit + integration tests | Vitest, `cargo test`                              | all pass                                               |
+| Coverage                 | Vitest, `cargo llvm-cov`                          | **100 % lines and branches**                           |
+| E2E                      | Playwright for Electron on Windows, macOS, Linux  | all pass                                               |
+| Image quality            | stackwerk-lab suite                               | per-method thresholds (§6.3)                           |
+| Performance              | criterion + end-to-end timings                    | ≤ 10 % regression                                      |
+| i18n                     | key-set comparison DE ↔ EN                        | identical                                              |
+| Licenses and advisories  | `cargo deny`, JS license check, `npm audit`       | allowed licenses only, no known high/critical advisory |
+| Anonymity                | secret and personal-data scan of the diff         | 0 findings                                             |
 
 Weekly: mutation testing (`cargo mutants`, Stryker), fuzzing of all decoders,
 large-stack soak test.
@@ -187,31 +187,31 @@ macro at f/8, about 3.8 GB.
 
 ### 6.1 Processing
 
-| Measure | Target |
-| --- | --- |
-| Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s |
-| Same, CPU only | ≤ 150 s |
-| Proxy preview after a parameter change | ≤ 1 s |
-| Peak RAM, any stack size | ≤ 4 GB by default (configurable budget) |
-| Scratch disk use | ≤ 2 × input size, cleaned up automatically |
+| Measure                                                      | Target                                     |
+| ------------------------------------------------------------ | ------------------------------------------ |
+| Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s                                     |
+| Same, CPU only                                               | ≤ 150 s                                    |
+| Proxy preview after a parameter change                       | ≤ 1 s                                      |
+| Peak RAM, any stack size                                     | ≤ 4 GB by default (configurable budget)    |
+| Scratch disk use                                             | ≤ 2 × input size, cleaned up automatically |
 
 ### 6.2 User interface
 
-| Measure | Target |
-| --- | --- |
-| Cold start to usable window | ≤ 2 s |
-| Pan and zoom in the viewer | 60 fps |
+| Measure                         | Target  |
+| ------------------------------- | ------- |
+| Cold start to usable window     | ≤ 2 s   |
+| Pan and zoom in the viewer      | 60 fps  |
 | Input latency (clicks, sliders) | ≤ 50 ms |
-| Thumbnails for 60 RAW frames | ≤ 5 s |
+| Thumbnails for 60 RAW frames    | ≤ 5 s   |
 
 ### 6.3 Image quality (synthetic ground truth)
 
-| Measure | Initial target |
-| --- | --- |
-| SSIM of the fused result vs. all-in-focus ground truth | ≥ 0.98 (texture scenes) |
-| Mean color error ΔE2000 | ≤ 1.0 |
-| Halo metric at depth discontinuities | baseline set in M3, then only stricter |
-| Alignment error: translation / rotation / scale | ≤ 0.05 px / ≤ 0.01° / ≤ 0.05 % |
+| Measure                                                | Initial target                         |
+| ------------------------------------------------------ | -------------------------------------- |
+| SSIM of the fused result vs. all-in-focus ground truth | ≥ 0.98 (texture scenes)                |
+| Mean color error ΔE2000                                | ≤ 1.0                                  |
+| Halo metric at depth discontinuities                   | baseline set in M3, then only stricter |
+| Alignment error: translation / rotation / scale        | ≤ 0.05 px / ≤ 0.01° / ≤ 0.05 %         |
 
 ## 7. Releases and packaging (31 assets)
 
@@ -220,29 +220,29 @@ workflow builds them on native runners (x64 and arm64 for each OS), checks the
 count and fails if one is missing. Versions below 1.0.0 are marked as
 pre-releases and carry the disclaimer.
 
-| # | Platform | Asset |
-| --- | --- | --- |
-| 1 | Windows x64 | `StackWerk-<v>-win-x64-setup.exe` (installer) |
-| 2 | Windows x64 | `StackWerk-<v>-win-x64-portable.exe` |
-| 3 | Windows arm64 | `StackWerk-<v>-win-arm64-setup.exe` (installer) |
-| 4 | Windows arm64 | `StackWerk-<v>-win-arm64-portable.exe` |
-| 5 | macOS Universal | `StackWerk-<v>-mac-universal.dmg` |
-| 6 | macOS Universal | `StackWerk-<v>-mac-universal.zip` |
-| 7 | macOS Apple Silicon | `StackWerk-<v>-mac-arm64.dmg` |
-| 8 | macOS Apple Silicon | `StackWerk-<v>-mac-arm64.zip` |
-| 9 | macOS Intel | `StackWerk-<v>-mac-x64.dmg` |
-| 10 | macOS Intel | `StackWerk-<v>-mac-x64.zip` |
-| 11–12 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.AppImage` |
-| 13–14 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.deb` (Debian, Ubuntu, Mint) |
-| 15–16 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.rpm` (Fedora, openSUSE) |
-| 17–18 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.pacman` (Arch, CachyOS, Manjaro) |
-| 19–20 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.snap` |
-| 21–22 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.flatpak` |
-| 23–24 | Linux x64 / arm64 | `StackWerk-<v>-linux-{x64,arm64}.tar.gz` |
-| 25–26 | CLI Linux x64 / arm64 | `stackwerk-cli-<v>-linux-{x64,arm64}.tar.gz` |
-| 27–28 | CLI macOS arm64 / x64 | `stackwerk-cli-<v>-mac-{arm64,x64}.tar.gz` |
-| 29–30 | CLI Windows x64 / arm64 | `stackwerk-cli-<v>-win-{x64,arm64}.zip` |
-| 31 | All | `SHA256SUMS.txt` |
+| #     | Platform                | Asset                                                             |
+| ----- | ----------------------- | ----------------------------------------------------------------- |
+| 1     | Windows x64             | `StackWerk-<v>-win-x64-setup.exe` (installer)                     |
+| 2     | Windows x64             | `StackWerk-<v>-win-x64-portable.exe`                              |
+| 3     | Windows arm64           | `StackWerk-<v>-win-arm64-setup.exe` (installer)                   |
+| 4     | Windows arm64           | `StackWerk-<v>-win-arm64-portable.exe`                            |
+| 5     | macOS Universal         | `StackWerk-<v>-mac-universal.dmg`                                 |
+| 6     | macOS Universal         | `StackWerk-<v>-mac-universal.zip`                                 |
+| 7     | macOS Apple Silicon     | `StackWerk-<v>-mac-arm64.dmg`                                     |
+| 8     | macOS Apple Silicon     | `StackWerk-<v>-mac-arm64.zip`                                     |
+| 9     | macOS Intel             | `StackWerk-<v>-mac-x64.dmg`                                       |
+| 10    | macOS Intel             | `StackWerk-<v>-mac-x64.zip`                                       |
+| 11–12 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.AppImage`                        |
+| 13–14 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.deb` (Debian, Ubuntu, Mint)      |
+| 15–16 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.rpm` (Fedora, openSUSE)          |
+| 17–18 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.pacman` (Arch, CachyOS, Manjaro) |
+| 19–20 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.snap`                            |
+| 21–22 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.flatpak`                         |
+| 23–24 | Linux x64 / arm64       | `StackWerk-<v>-linux-{x64,arm64}.tar.gz`                          |
+| 25–26 | CLI Linux x64 / arm64   | `stackwerk-cli-<v>-linux-{x64,arm64}.tar.gz`                      |
+| 27–28 | CLI macOS arm64 / x64   | `stackwerk-cli-<v>-mac-{arm64,x64}.tar.gz`                        |
+| 29–30 | CLI Windows x64 / arm64 | `stackwerk-cli-<v>-win-{x64,arm64}.zip`                           |
+| 31    | All                     | `SHA256SUMS.txt`                                                  |
 
 Release flow: Conventional Commits → `scripts/version.mjs` bumps all
 `package.json` and `Cargo.toml` files and the CHANGELOG → tag `vX.Y.Z` →
@@ -255,20 +255,20 @@ decision D2.
 
 ## 8. Milestone overview
 
-| Milestone | Content | Release | Status |
-| --- | --- | --- | --- |
-| **M0** | Foundation and delivery pipeline | v0.1.0 | ⬜ next |
-| **M1** | Image core, I/O, color and quality lab | v0.2.0 | ⬜ |
-| **M2** | Alignment | v0.3.0 | ⬜ |
-| **M3** | Fusion engines | v0.4.0 | ⬜ |
-| **M4** | First usable app (MVP UI) | v0.5.0 | ⬜ |
-| **M5** | Performance engine (streaming, GPU, preview) | v0.6.0 | ⬜ |
-| **M6** | Pro UI/UX | v0.7.0 | ⬜ |
-| **M7** | Retouching | v0.8.0 | ⬜ |
-| **M8** | Workflow and automation | v0.9.0 | ⬜ |
-| **M9** | Extras | v0.10.0 | ⬜ |
-| **M10** | Documentation, website and hardening | v0.11.0 → v1.0.0-rc.1 | ⬜ |
-| **M11** | Version 1.0.0 | v1.0.0 | ⬜ |
+| Milestone | Content                                      | Release               | Status  |
+| --------- | -------------------------------------------- | --------------------- | ------- |
+| **M0**    | Foundation and delivery pipeline             | v0.1.0                | ⬜ next |
+| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜      |
+| **M2**    | Alignment                                    | v0.3.0                | ⬜      |
+| **M3**    | Fusion engines                               | v0.4.0                | ⬜      |
+| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜      |
+| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜      |
+| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜      |
+| **M7**    | Retouching                                   | v0.8.0                | ⬜      |
+| **M8**    | Workflow and automation                      | v0.9.0                | ⬜      |
+| **M9**    | Extras                                       | v0.10.0               | ⬜      |
+| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜      |
+| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜      |
 
 Patch releases (v0.x.y) ship fixes between milestones. ✋ marks a checkpoint
 where the maintainer tests and accepts before the milestone is closed.
@@ -535,73 +535,73 @@ Goal: process many stacks without babysitting.
 
 ## 10. File format matrix
 
-| Format | Read | Write | Notes |
-| --- | --- | --- | --- |
-| RAW (ARW, CR2, CR3, NEF, RAF, ORF, RW2, PEF and more) | M1 | – | Neutral decode via LibRaw; no RAW editing |
-| DNG | M1 | M1 | Writes linear (demosaiced) DNG for RAW-based stacks |
-| TIFF 8/16-bit, 32-bit float, BigTIFF | M1 | M1 | Default output: 16-bit TIFF, Deflate |
-| JPEG | M1 | M1 | Quality and subsampling selectable |
-| PNG 8/16-bit | M1 | M1 | |
-| WebP | M1 | M9 (animations) | |
-| HEIF/HEIC | D3 | – | Open decision |
-| ICC profiles | M1 | M1 | Read and embed |
-| EXIF / XMP | M1 | M1 | Copied from reference frame; personal fields can be stripped |
-| `.stackwerk` project | M6 | M6 | JSON with relative paths, retouch layers |
-| Depth map | – | M3 / M9 | 16-bit |
-| MP4 / GIF animation | – | M9 | Parallax animation |
+| Format                                                | Read | Write           | Notes                                                        |
+| ----------------------------------------------------- | ---- | --------------- | ------------------------------------------------------------ |
+| RAW (ARW, CR2, CR3, NEF, RAF, ORF, RW2, PEF and more) | M1   | –               | Neutral decode via LibRaw; no RAW editing                    |
+| DNG                                                   | M1   | M1              | Writes linear (demosaiced) DNG for RAW-based stacks          |
+| TIFF 8/16-bit, 32-bit float, BigTIFF                  | M1   | M1              | Default output: 16-bit TIFF, Deflate                         |
+| JPEG                                                  | M1   | M1              | Quality and subsampling selectable                           |
+| PNG 8/16-bit                                          | M1   | M1              |                                                              |
+| WebP                                                  | M1   | M9 (animations) |                                                              |
+| HEIF/HEIC                                             | D3   | –               | Open decision                                                |
+| ICC profiles                                          | M1   | M1              | Read and embed                                               |
+| EXIF / XMP                                            | M1   | M1              | Copied from reference frame; personal fields can be stripped |
+| `.stackwerk` project                                  | M6   | M6              | JSON with relative paths, retouch layers                     |
+| Depth map                                             | –    | M3 / M9         | 16-bit                                                       |
+| MP4 / GIF animation                                   | –    | M9              | Parallax animation                                           |
 
 ## 11. Requirements traceability
 
-| # | Requirement | Where |
-| --- | --- | --- |
-| R1 | Free, original focus-stacking tool, written from scratch | §2, CLAUDE.md §3.1, `docs/PROVENANCE.md` |
-| R2 | Runs everywhere (Windows, macOS, Linux; x64 and arm64) | §3, §7 |
-| R3 | Best possible image quality | §2, §6.3, M1–M3 |
-| R4 | High performance of the tool and the rendering | §4, §6, M5 |
-| R5 | User-friendly, modern UI | M4, M6, M7 |
-| R6 | Stacking only, no RAW editor | §1, §2 |
-| R7 | 100 % testing of all functions | §5 |
-| R8 | Clean README with explanations, screenshots and videos | M0, M4, M10 |
-| R9 | Commits, pushes, CI and releases triggered autonomously | CLAUDE.md §2, §5, §6 |
-| R10 | Local clone kept in sync; only the newest version installed locally | M0 (`install-latest-macos.sh`) |
-| R11 | Releases in all common formats (31 assets) | §7 |
-| R12 | Disclaimer until v1.0.0 | CLAUDE.md §3.3, M0, M11 |
-| R13 | GitHub Pages website | M10 |
-| R14 | Bilingual UI (German/English), switchable, system default | M0, §5 |
-| R15 | Own SVG icon used everywhere | M0 |
-| R16 | Electron with secure settings, single instance, clean quit | M0 |
-| R17 | Documentation, README, changelog and release notes in English | CLAUDE.md §4 |
-| R18 | Detailed documentation with screenshots for every release | §5.2, M10 |
-| R19 | E2E tests on Windows, macOS and Linux in CI | §5.1 |
-| R20 | Everything on GitHub anonymized | CLAUDE.md §3.2, §5.1 |
+| #   | Requirement                                                         | Where                                    |
+| --- | ------------------------------------------------------------------- | ---------------------------------------- |
+| R1  | Free, original focus-stacking tool, written from scratch            | §2, CLAUDE.md §3.1, `docs/PROVENANCE.md` |
+| R2  | Runs everywhere (Windows, macOS, Linux; x64 and arm64)              | §3, §7                                   |
+| R3  | Best possible image quality                                         | §2, §6.3, M1–M3                          |
+| R4  | High performance of the tool and the rendering                      | §4, §6, M5                               |
+| R5  | User-friendly, modern UI                                            | M4, M6, M7                               |
+| R6  | Stacking only, no RAW editor                                        | §1, §2                                   |
+| R7  | 100 % testing of all functions                                      | §5                                       |
+| R8  | Clean README with explanations, screenshots and videos              | M0, M4, M10                              |
+| R9  | Commits, pushes, CI and releases triggered autonomously             | CLAUDE.md §2, §5, §6                     |
+| R10 | Local clone kept in sync; only the newest version installed locally | M0 (`install-latest-macos.sh`)           |
+| R11 | Releases in all common formats (31 assets)                          | §7                                       |
+| R12 | Disclaimer until v1.0.0                                             | CLAUDE.md §3.3, M0, M11                  |
+| R13 | GitHub Pages website                                                | M10                                      |
+| R14 | Bilingual UI (German/English), switchable, system default           | M0, §5                                   |
+| R15 | Own SVG icon used everywhere                                        | M0                                       |
+| R16 | Electron with secure settings, single instance, clean quit          | M0                                       |
+| R17 | Documentation, README, changelog and release notes in English       | CLAUDE.md §4                             |
+| R18 | Detailed documentation with screenshots for every release           | §5.2, M10                                |
+| R19 | E2E tests on Windows, macOS and Linux in CI                         | §5.1                                     |
+| R20 | Everything on GitHub anonymized                                     | CLAUDE.md §3.2, §5.1                     |
 
 ## 12. Risks and open decisions
 
 ### 12.1 Open decisions (defaults apply until the maintainer decides)
 
-| # | Decision | Default |
-| --- | --- | --- |
-| D1 | License | MIT |
-| D2 | Code signing (Apple Developer ID about 99 USD/year for notarization; free open-source signing for Windows) | None; macOS ad-hoc signed; README explains the first-start warning |
-| D3 | HEIF/HEIC input | Deferred |
-| D4 | Store channels (Flathub, Snap Store, winget, Homebrew) | GitHub Releases only |
-| D5 | Photos of the maintainer in public docs or on the website | No; synthetic demo stack only |
-| D6 | Background auto-update on the maintainer's Mac in addition to the post-release install | Post-release install only |
+| #   | Decision                                                                                                   | Default                                                            |
+| --- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| D1  | License                                                                                                    | MIT                                                                |
+| D2  | Code signing (Apple Developer ID about 99 USD/year for notarization; free open-source signing for Windows) | None; macOS ad-hoc signed; README explains the first-start warning |
+| D3  | HEIF/HEIC input                                                                                            | Deferred                                                           |
+| D4  | Store channels (Flathub, Snap Store, winget, Homebrew)                                                     | GitHub Releases only                                               |
+| D5  | Photos of the maintainer in public docs or on the website                                                  | No; synthetic demo stack only                                      |
+| D6  | Background auto-update on the maintainer's Mac in addition to the post-release install                     | Post-release install only                                          |
 
 ### 12.2 Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Very large stacks exhaust memory | Streaming tiles, memory budget, scratch spill (M1, M5) |
-| GPU driver differences | CPU fallback, parity tests with tolerance, software adapters in CI |
-| 100 % coverage of GPU and platform code | Software GPU adapters on CI (lavapipe, WARP), coverage merged across OS |
-| Unsigned builds trigger OS warnings | Clear README instructions; D2 |
-| arm64 runners or the Snap Store unavailable in CI | Retry, separate snap workflow, asset-count check catches gaps |
-| New camera models need newer RAW support | Track LibRaw releases; Dependabot |
-| Patent-encumbered methods | Prefer long-established published methods; check status before implementing newer ones; record in `docs/PROVENANCE.md` |
+| Risk                                              | Mitigation                                                                                                             |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Very large stacks exhaust memory                  | Streaming tiles, memory budget, scratch spill (M1, M5)                                                                 |
+| GPU driver differences                            | CPU fallback, parity tests with tolerance, software adapters in CI                                                     |
+| 100 % coverage of GPU and platform code           | Software GPU adapters on CI (lavapipe, WARP), coverage merged across OS                                                |
+| Unsigned builds trigger OS warnings               | Clear README instructions; D2                                                                                          |
+| arm64 runners or the Snap Store unavailable in CI | Retry, separate snap workflow, asset-count check catches gaps                                                          |
+| New camera models need newer RAW support          | Track LibRaw releases; Dependabot                                                                                      |
+| Patent-encumbered methods                         | Prefer long-established published methods; check status before implementing newer ones; record in `docs/PROVENANCE.md` |
 
 ## 13. Roadmap changelog
 
-| Date | Change |
-| --- | --- |
+| Date       | Change                                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions. |

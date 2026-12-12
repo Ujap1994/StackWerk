@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to StackWerk are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The foundation release: an empty but real app that is built, tested and
+released for Windows, macOS and Linux on x64 and arm64.
+
+![The StackWerk main window](docs/public/screenshots/main-window-light.png)
+
+### Added
+
+- **Desktop app** for Windows, macOS and Linux (x64 and arm64), built with
+  Electron. One window, one instance: starting StackWerk again brings the
+  existing window to the front, and closing the window quits the app on every
+  operating system, macOS included.
+- **Welcome screen** with the five steps StackWerk will cover (import, align,
+  fuse, retouch, export), a note about the early preview and a link to the
+  roadmap. The interface follows the system's light or dark appearance.
+- **Image engine in Rust**, running in its own crash-isolated process. The
+  _Image engine_ card shows its version, platform, CPU threads and build, and
+  measures the round trip from the window to the engine and back
+  (_Test connection_). If the engine crashes, it restarts by itself and the
+  window reconnects.
+- **Pre-release notice** on first start (it must be acknowledged once), in the
+  About dialog and under _Help → Pre-release Notice_.
+  ![The pre-release notice](docs/public/screenshots/first-start-notice.png)
+- **About dialog** with the app, engine, Electron, Chromium and Node.js
+  versions and the operating system.
+  ![The About dialog](docs/public/screenshots/about-dialog.png)
+- **English and German** interface, including the native menu. The default
+  follows the system language; _Settings → Language_ and _View → Language_
+  switch immediately without a restart.
+  ![The settings in German](docs/public/screenshots/settings-language-de.png)
+- **Native menu** with translated File, Edit, View, Window and Help menus and
+  links to the documentation, release notes and issue tracker.
+- **Command-line tool** `stackwerk` with `--version` and `info` (text or
+  `--json`).
+- **Project icon**: thin focus planes merging into one sharp layer, used for
+  the app, window, dock and taskbar, installers, Linux packages, the
+  documentation and the README.
+- **Security**: sandboxed renderer with context isolation and without Node.js
+  integration, a strict Content Security Policy, a private `app://` scheme,
+  blocked navigation, new windows and permissions, typed IPC that only answers
+  the app's own page, and hardened Electron fuses in packaged builds.
+- **Packages**: Windows installer and portable app (x64, arm64); macOS disk
+  image and zip (universal, Apple Silicon, Intel); Linux AppImage, deb, rpm,
+  pacman, snap, flatpak and tar.gz (x64, arm64); command-line archives for all
+  six platforms; `SHA256SUMS.txt`. A release must contain exactly these 31
+  files.
+- **Documentation**: user guide (installation, getting started, settings),
+  reference (command-line tool, menus) and developer guide (setup,
+  architecture, testing, releasing), with screenshots generated from the app.
+- Repository basics: MIT license, contributing guide, code of conduct,
+  security policy, provenance register and generated third-party notices.
+
+### Quality
+
+- 100 % line and branch coverage for Rust, TypeScript and the build scripts,
+  merged across Windows, macOS and Linux in CI.
+- End-to-end tests of the real app on all three systems: first start,
+  engine round trip, language switching, About, quitting, single instance,
+  sandbox and Content Security Policy, and engine crash recovery.
+- License policy (`cargo deny`, npm license check), personal-data scan on
+  every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
+  markdownlint, Prettier, rustfmt, actionlint).
+
+[Unreleased]: https://github.com/Ujap1994/StackWerk/commits/main

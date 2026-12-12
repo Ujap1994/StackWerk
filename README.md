@@ -1,7 +1,13 @@
-# StackWerk
+<p align="center">
+  <img src="assets/icon/stackwerk.svg" width="128" height="128" alt="StackWerk icon">
+</p>
 
-**Free, open-source focus stacking for macro photography, written from scratch.**
-Windows · macOS · Linux · x64 and arm64
+<h1 align="center">StackWerk</h1>
+
+<p align="center">
+  <strong>Free, open-source focus stacking for macro photography, written from scratch.</strong><br>
+  Windows · macOS · Linux · x64 and arm64
+</p>
 
 > **Pre-release software.** StackWerk is under active development and has not
 > reached version 1.0.0. Features may change, and results and project files may
@@ -9,10 +15,18 @@ Windows · macOS · Linux · x64 and arm64
 > on StackWerk as your only tool for important work. Provided "as is", without
 > warranty of any kind.
 
+<p align="center">
+  <img src="docs/public/screenshots/main-window-light.png" width="800" alt="The StackWerk main window">
+</p>
+
 ## Status
 
-StackWerk is in the planning phase. There is no release yet.
-See the [roadmap](ROADMAP.md) for what is coming and when.
+**Version 0.1 is the foundation release.** The app installs and starts on every
+supported system, shows the pre-release notice, switches between English and
+German and talks to its Rust image engine, which runs in a separate,
+crash-isolated process. It **cannot stack images yet**: importing, aligning and
+fusing arrive in the next releases. See the [roadmap](ROADMAP.md) for what is
+coming and when.
 
 ## What StackWerk will do
 
@@ -25,6 +39,59 @@ See the [roadmap](ROADMAP.md) for what is coming and when.
 
 Fast (Rust engine with GPU acceleration), bilingual (English/German), private (no telemetry, works offline).
 
+## Download
+
+Get the latest version from the
+[releases page](https://github.com/Ujap1994/StackWerk/releases):
+
+| System                          | File                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| Windows (installer or portable) | `StackWerk-<version>-win-x64-setup.exe` · `…-win-arm64-setup.exe` · `…-portable.exe` |
+| macOS (any Mac)                 | `StackWerk-<version>-mac-universal.dmg` (or `…-mac-arm64.dmg` / `…-mac-x64.dmg`)     |
+| Ubuntu, Debian, Linux Mint      | `StackWerk-<version>-linux-x64.deb` · `…-linux-arm64.deb`                            |
+| Fedora, openSUSE                | `StackWerk-<version>-linux-x64.rpm` · `…-linux-arm64.rpm`                            |
+| Arch Linux, CachyOS, Manjaro    | `StackWerk-<version>-linux-x64.pacman` · `…-linux-arm64.pacman`                      |
+| Any Linux                       | `.AppImage`, `.flatpak`, `.snap`, `.tar.gz` (x64 and arm64)                          |
+| Command-line tool               | `stackwerk-cli-<version>-<system>-<architecture>`                                    |
+
+The builds are **not code-signed** yet, so Windows and macOS warn on first
+start. The [installation guide](docs/guide/installation.md) explains how to
+open the app and how to verify downloads with `SHA256SUMS.txt`.
+
+## Documentation
+
+- [Introduction](docs/guide/index.md) and [getting started](docs/guide/getting-started.md)
+- [Installation](docs/guide/installation.md) · [Settings and language](docs/guide/settings.md)
+- [Command-line tool](docs/reference/cli.md) · [Menus](docs/reference/menus.md)
+- For developers: [setup and commands](docs/development/index.md),
+  [architecture](docs/development/architecture.md),
+  [testing](docs/development/testing.md), [releasing](docs/development/releasing.md)
+
+<p align="center">
+  <img src="docs/public/screenshots/about-dialog.png" width="400" alt="The About dialog">
+  <img src="docs/public/screenshots/settings-language-de.png" width="400" alt="The settings in German">
+</p>
+
+## Building from source
+
+```bash
+npm install
+node node_modules/electron/install.js
+npm run dev        # start the app in development mode
+npm run check      # everything CI checks
+```
+
+Requirements and all commands are described in the
+[developer guide](docs/development/index.md).
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md): StackWerk
+is original work, every algorithm is cited in [docs/PROVENANCE.md](docs/PROVENANCE.md),
+and every change keeps line and branch coverage at 100 %. Security problems go
+through the private process in [SECURITY.md](SECURITY.md).
+
 ## License
 
-To be published with the first release (planned: MIT).
+[MIT](LICENSE). Third-party components and their licenses are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

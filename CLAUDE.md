@@ -152,13 +152,17 @@ is fully green).
 
 ## 7. Commands
 
-Filled in as they come into existence (M0):
+| Purpose                                                                     | Command                                                    |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Install dependencies                                                        | `npm install` then `node node_modules/electron/install.js` |
+| Run the app in development                                                  | `npm run dev`                                              |
+| Full local check (lint, types, licenses, privacy, tests, coverage, notices) | `npm run check`                                            |
+| E2E tests (build first: `npm run build -w @stackwerk/desktop`)              | `npm run test:e2e`                                         |
+| Documentation screenshots                                                   | `npm run docs:screenshots`                                 |
+| Benchmarks                                                                  | _tbd (M1)_                                                 |
+| Bump version and changelog                                                  | `npm run release:prepare -- <version>`                     |
+| Verify the 31 assets of a release                                           | `node scripts/check-assets.mjs <version> --release`        |
+| Install the newest release locally (macOS)                                  | `scripts/install-latest-macos.sh`                          |
 
-| Purpose | Command |
-| --- | --- |
-| Install dependencies | _tbd_ |
-| Run the app in development | _tbd_ |
-| Full local check (lint, types, tests, coverage) | _tbd_ |
-| E2E tests | _tbd_ |
-| Benchmarks | _tbd_ |
-| Bump version and changelog | _tbd_ |
+Cargo lives in `~/.cargo/bin`; Rust coverage needs `cargo-llvm-cov` and a
+nightly toolchain (`COVERAGE_TOOLCHAIN`, default `nightly`).

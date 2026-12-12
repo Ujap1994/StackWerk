@@ -1,0 +1,56 @@
+# Testing and quality gates
+
+Every change must keep all gates green. Thresholds only ever get stricter.
+
+## Test layers
+
+| Layer                                                  | Tool                           | Where                                           |
+| ------------------------------------------------------ | ------------------------------ | ----------------------------------------------- |
+| Rust unit and integration tests                        | `cargo test`                   | `crates/*/src`, `crates/*/tests`                |
+| TypeScript unit tests (main, preload, engine host, UI) | Vitest, Testing Library, jsdom | `apps/desktop/src/**/*.test.ts(x)`              |
+| Integration test of the real native addon in Node.js   | Vitest                         | `apps/desktop/test/addon.test.ts`               |
+| Script and tooling tests                               | `node:test`                    | `scripts/lib/*.test.mjs`, `tools/**/*.test.mjs` |
+| End-to-end tests of the built app                      | Playwright for Electron        | `apps/desktop/e2e`                              |
+
+The main process is tested against a fake `electron` module
+(`apps/desktop/test/electron-mock.ts`), so every branch of the window, menu,
+security and engine-manager code runs in plain Node.js. The end-to-end tests
+then check the same behavior in the real app: first-start notice, language
+switching, About dialog, single instance, quitting, the sandbox and the
+Content Security Policy, and the automatic restart of a crashed engine.
+
+## Coverage: 100 % lines and branches
+
+| Part       | Tool                                       | Report                            |
+| ---------- | ------------------------------------------ | --------------------------------- |
+| Rust       | `cargo llvm-cov --branch` (nightly)        | `coverage/rust.lcov`              |
+| TypeScript | Vitest with V8 coverage                    | `apps/desktop/coverage/lcov.info` |
+| Scripts    | `node --test --experimental-test-coverage` | `coverage/scripts.lcov`           |
+
+Each tool enforces 100 % on its own. In CI the reports of Windows, macOS and
+Linux are additionally merged by `scripts/coverage-gate.mjs`, so code that only
+runs on one platform still counts as covered.
+
+Exclusions are few and explicit:
+
+- the three entry files (`src/main/index.ts`, `src/engine-host/index.ts`,
+  `src/renderer/src/main.tsx`) only call tested start functions and run in
+  every end-to-end test;
+- the Node-API bridge `crates/stackwerk-node` contains no logic of its own;
+  the integration test loads the real addon into Node.js.
+
+## Other gates
+
+| Gate                           | Command                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------- |
+| Formatting                     | `prettier --check .`, `cargo fmt --check`                                                |
+| Lint                           | ESLint (strict, type-checked), Clippy (`-D warnings`, pedantic), Stylelint, markdownlint |
+| Types                          | `tsc --noEmit` (strict)                                                                  |
+| i18n                           | Key-set and placeholder comparison (unit test) and `stackwerk/no-literal-ui-text`        |
+| Licenses                       | `cargo deny`, `npm run licenses`                                                         |
+| Personal data                  | `npm run privacy` (and on every commit)                                                  |
+| Third-party notices up to date | `npm run notices -- --check`                                                             |
+| Workflows                      | `actionlint`                                                                             |
+
+Image-quality metrics, performance budgets, fuzzing and mutation testing join
+the gates with the image core (milestone M1).

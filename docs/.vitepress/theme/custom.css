@@ -1,0 +1,30 @@
+:root {
+  --vp-c-brand-1: #c25a14;
+  --vp-c-brand-2: #d96c22;
+  --vp-c-brand-3: #e8772e;
+  --vp-c-brand-soft: rgb(232 119 46 / 14%);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #5ec8ff 10%, #ff9a4d 70%);
+}
+
+.dark {
+  --vp-c-brand-1: #ff9a4d;
+  --vp-c-brand-2: #ffb070;
+  --vp-c-brand-3: #e8772e;
+}
+
+.pre-release-banner {
+  padding: 8px 24px;
+  background: var(--vp-c-brand-soft);
+  border-bottom: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.screenshot {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
