@@ -14,12 +14,24 @@ fn err(error: impl std::fmt::Display) -> IoError {
     IoError::decode(FORMAT, error)
 }
 
-pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
-    let options = DecoderOptions::default()
-        .jpeg_set_out_colorspace(ColorSpace::RGB)
+fn options(colorspace: ColorSpace) -> DecoderOptions {
+    DecoderOptions::default()
+        .jpeg_set_out_colorspace(colorspace)
         .set_max_width(MAX_DIMENSION)
-        .set_max_height(MAX_DIMENSION);
-    let mut decoder = JpegDecoder::new_with_options(bytes, options);
+        .set_max_height(MAX_DIMENSION)
+}
+
+pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
+    let mut probe = JpegDecoder::new_with_options(bytes, options(ColorSpace::RGB));
+    probe.decode_headers().map_err(err)?;
+    // Grayscale files stay one channel.
+    let gray = probe.get_input_colorspace() == Some(ColorSpace::Luma);
+    let (colorspace, channels) = if gray {
+        (ColorSpace::Luma, 1)
+    } else {
+        (ColorSpace::RGB, 3)
+    };
+    let mut decoder = JpegDecoder::new_with_options(bytes, options(colorspace));
     decoder.decode_headers().map_err(err)?;
     let (width, height) = decoder.info().map_or((0, 0), |info| {
         (usize::from(info.width), usize::from(info.height))
@@ -29,7 +41,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
     let exif = decoder.exif().cloned();
     let orientation = exif.as_deref().map_or(1, orientation::from_exif);
     Ok(Decoded {
-        image: from_samples(FORMAT, &data, (width, height), 3, 3, unorm8)?,
+        image: from_samples(FORMAT, &data, (width, height), channels, channels, unorm8)?,
         info: SourceInfo {
             format: FORMAT,
             bits_per_sample: 8,
@@ -68,6 +80,15 @@ mod tests {
         assert_eq!(rotated.info.orientation, 6);
         assert_eq!((rotated.image.width(), rotated.image.height()), (2, 4));
         assert!(rotated.info.exif.is_some());
+    }
+
+    #[test]
+    fn keeps_gray_files_gray() {
+        let gray: Vec<u8> = (0..64).map(|v| v * 4).collect();
+        let jpeg = crate::jpeg_encoder::encode((8, 8), 1, &gray, 95, crate::Subsampling::Full, &[]);
+        let decoded = decode(&jpeg).unwrap();
+        assert_eq!(decoded.image.channels(), 1);
+        assert!((decoded.image.get(0, 7, 7) - 252.0 / 255.0).abs() < 0.05);
     }
 
     #[test]

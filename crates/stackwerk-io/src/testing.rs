@@ -2,131 +2,14 @@
 
 use std::io::Cursor;
 
-/// One TIFF directory entry.
-pub(crate) struct TiffEntry {
-    tag: u16,
-    kind: u16,
-    count: u32,
-    bytes: Vec<u8>,
-}
+pub(crate) use crate::tiff_writer::{Entry as TiffEntry, write as tiff_file_result};
 
-impl TiffEntry {
-    pub(crate) fn short(tag: u16, values: &[u16]) -> Self {
-        Self {
-            tag,
-            kind: 3,
-            count: values.len() as u32,
-            bytes: values.iter().flat_map(|v| v.to_le_bytes()).collect(),
-        }
-    }
-
-    pub(crate) fn long(tag: u16, values: &[u32]) -> Self {
-        Self {
-            tag,
-            kind: 4,
-            count: values.len() as u32,
-            bytes: values.iter().flat_map(|v| v.to_le_bytes()).collect(),
-        }
-    }
-
-    pub(crate) fn undefined(tag: u16, values: &[u8]) -> Self {
-        Self {
-            tag,
-            kind: 7,
-            count: values.len() as u32,
-            bytes: values.to_vec(),
-        }
-    }
-
-    pub(crate) fn bytes(tag: u16, values: &[u8]) -> Self {
-        Self {
-            tag,
-            kind: 1,
-            count: values.len() as u32,
-            bytes: values.to_vec(),
-        }
-    }
-
-    pub(crate) fn rational(tag: u16, values: &[(u32, u32)]) -> Self {
-        Self {
-            tag,
-            kind: 5,
-            count: values.len() as u32,
-            bytes: values
-                .iter()
-                .flat_map(|(n, d)| [n.to_le_bytes(), d.to_le_bytes()].concat())
-                .collect(),
-        }
-    }
-
-    pub(crate) fn srational(tag: u16, values: &[(i32, i32)]) -> Self {
-        Self {
-            tag,
-            kind: 10,
-            count: values.len() as u32,
-            bytes: values
-                .iter()
-                .flat_map(|(n, d)| [n.to_le_bytes(), d.to_le_bytes()].concat())
-                .collect(),
-        }
-    }
-
-    pub(crate) fn ascii(tag: u16, text: &str) -> Self {
-        let mut bytes = text.as_bytes().to_vec();
-        bytes.push(0);
-        Self {
-            tag,
-            kind: 2,
-            count: bytes.len() as u32,
-            bytes,
-        }
-    }
-}
-
-/// A little-endian TIFF structure: `blobs` are stored first (their offsets
-/// are passed to `entries`), then out-of-line values and one IFD.
+/// A little-endian TIFF structure (see [`crate::tiff_writer::write`]).
 pub(crate) fn tiff_file(
     blobs: &[Vec<u8>],
     entries: impl FnOnce(&[u32]) -> Vec<TiffEntry>,
 ) -> Vec<u8> {
-    let mut out = b"II*\0\0\0\0\0".to_vec();
-    let mut offsets = Vec::new();
-    for blob in blobs {
-        offsets.push(out.len() as u32);
-        out.extend_from_slice(blob);
-        if out.len() % 2 == 1 {
-            out.push(0);
-        }
-    }
-    let mut entries = entries(&offsets);
-    entries.sort_by_key(|entry| entry.tag);
-    let mut values = Vec::new();
-    for entry in &entries {
-        if entry.bytes.len() > 4 {
-            values.push(out.len() as u32);
-            out.extend_from_slice(&entry.bytes);
-            if out.len() % 2 == 1 {
-                out.push(0);
-            }
-        } else {
-            let mut inline = entry.bytes.clone();
-            inline.resize(4, 0);
-            values.push(u32::from_le_bytes([
-                inline[0], inline[1], inline[2], inline[3],
-            ]));
-        }
-    }
-    let ifd = out.len() as u32;
-    out[4..8].copy_from_slice(&ifd.to_le_bytes());
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    for (entry, value) in entries.iter().zip(values) {
-        out.extend_from_slice(&entry.tag.to_le_bytes());
-        out.extend_from_slice(&entry.kind.to_le_bytes());
-        out.extend_from_slice(&entry.count.to_le_bytes());
-        out.extend_from_slice(&value.to_le_bytes());
-    }
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out
+    tiff_file_result(blobs, entries).unwrap()
 }
 
 /// An uncompressed, single-strip TIFF image. `extra` entries replace the
@@ -156,12 +39,7 @@ pub(crate) fn tiff_raw(
         ];
         for entry in extra {
             entries.retain(|existing| existing.tag != entry.tag);
-            entries.push(TiffEntry {
-                tag: entry.tag,
-                kind: entry.kind,
-                count: entry.count,
-                bytes: entry.bytes.clone(),
-            });
+            entries.push(entry.clone());
         }
         entries
     })

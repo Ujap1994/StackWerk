@@ -332,7 +332,7 @@ depends on.
 - [x] RAW via LibRaw behind an own FFI wrapper: neutral settings (camera white
       balance, no auto brightness, linear 16-bit), selectable demosaic quality;
       DNG input.
-- [ ] Encoders: TIFF 16-bit and 32-bit float (Deflate, LZW, none), JPEG
+- [x] Encoders: TIFF 16-bit and 32-bit float (Deflate, LZW, none), JPEG
       (quality, subsampling), PNG 16-bit, **linear DNG** for RAW-based stacks.
 - [ ] Metadata: copy EXIF/XMP from a reference frame, embed ICC, add
       StackWerk processing info to XMP (method, parameters, frame count);

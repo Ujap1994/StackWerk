@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tone curve), linear 16-bit output in Rec. 2020, a choice of demosaicing
   methods and a fast half-size mode for previews. Camera, lens and exposure
   data are read with the image.
+- Image encoders: TIFF (8/16-bit integer and 32-bit float; no compression,
+  LZW or Deflate), PNG (8/16-bit), JPEG (quality 1–100 and chroma subsampling
+  4:4:4, 4:2:2 or 4:2:0, StackWerk's own encoder) and linear DNG (16-bit or
+  32-bit float, linear Rec. 2020) for RAW-based stacks. ICC profiles, EXIF and
+  XMP are embedded where the format allows. Files are written atomically, so
+  an interrupted export never leaves a broken file.
 
 ## [0.1.0] - 2026-12-12
 
