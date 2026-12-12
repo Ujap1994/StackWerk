@@ -159,7 +159,7 @@ is fully green).
 | Full local check (lint, types, licenses, privacy, tests, coverage, notices) | `npm run check`                                            |
 | E2E tests (build first: `npm run build -w @stackwerk/desktop`)              | `npm run test:e2e`                                         |
 | Documentation screenshots                                                   | `npm run docs:screenshots`                                 |
-| Benchmarks                                                                  | _tbd (M1)_                                                 |
+| Benchmarks (`bench:check`: 10 % gate against the baseline)                  | `npm run bench` / `npm run bench:check`                    |
 | Bump version and changelog                                                  | `npm run release:prepare -- <version>`                     |
 | Verify the 31 assets of a release                                           | `node scripts/check-assets.mjs <version> --release`        |
 | Install the newest release locally (macOS)                                  | `scripts/install-latest-macos.sh`                          |

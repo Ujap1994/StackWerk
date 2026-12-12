@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fuzzing of every decoder, LibRaw and the EXIF handling with cargo-fuzz,
   run for ten minutes per target every week.
+- Engine benchmarks (decode, encode, color, generator, SSIM) normalized by a
+  calibration workload; CI fails when one becomes more than 10 % slower than
+  the committed baseline.
 
 ## [0.1.0] - 2026-12-12
 

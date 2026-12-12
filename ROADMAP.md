@@ -353,7 +353,7 @@ depends on.
       edges (halo test).
 - [x] Metrics: PSNR, SSIM, MS-SSIM, ΔE2000, halo metric, acutance,
       registration error.
-- [ ] Benchmark harness (criterion + end-to-end timings as JSON) and a CI
+- [x] Benchmark harness (criterion + end-to-end timings as JSON) and a CI
       performance job.
 - [x] Local reference-stack runner: decodes the maintainer's private stack and
       reports time and memory (never committed).

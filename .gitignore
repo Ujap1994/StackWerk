@@ -45,3 +45,6 @@ fuzz/target/
 fuzz/corpus/
 fuzz/artifacts/
 fuzz/coverage/
+
+# Benchmark results of the last local run (the baseline is committed)
+benchmarks/latest.json

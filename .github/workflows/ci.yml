@@ -53,6 +53,31 @@ jobs:
       - name: cargo-deny (licenses, advisories, sources)
         uses: EmbarkStudios/cargo-deny-action@v2
 
+  performance:
+    name: Performance (benchmarks)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: bench
+      - name: Benchmarks against benchmarks/baseline.json (10 % limit, normalized)
+        run: node scripts/bench.mjs --check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: benchmarks
+          path: benchmarks/latest.json
+          retention-days: 30
+
   docs:
     name: Documentation site
     runs-on: ubuntu-latest

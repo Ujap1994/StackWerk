@@ -58,6 +58,24 @@ Exclusions are few and explicit:
 | Third-party notices up to date | `npm run notices -- --check`                                                             |
 | Workflows                      | `actionlint`                                                                             |
 
+## Benchmarks
+
+`npm run bench` runs the engine benchmarks (criterion) in
+`crates/stackwerk-lab/benches/engine.rs`: decoding and encoding the
+supported formats, color conversion, the stack generator and SSIM. Each
+timing is divided by a fixed `calibration` workload measured in the same run,
+which makes results from different machines comparable. The results are
+written to `benchmarks/latest.json`.
+
+The **Performance** job in CI runs `npm run bench:check`: any benchmark that
+becomes more than 10 % slower than in `benchmarks/baseline.json` fails the
+build. The baseline comes from the CI runners and is only updated on purpose,
+together with the change that made a benchmark faster.
+
+End-to-end budgets on real stacks (ROADMAP §6) are measured on the reference
+machine with `stackwerk benchmark decode` and, from milestone M5, the full
+pipeline.
+
 ## Fuzzing
 
 `fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets:
