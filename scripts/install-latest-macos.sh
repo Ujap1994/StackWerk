@@ -43,7 +43,13 @@ case "$(uname -m)" in
     ;;
 esac
 
-tag="$(gh release view -R "$REPO" --json tagName -q .tagName)"
+# The newest release including pre-releases ("gh release view" without a tag
+# would skip versions below 1.0.0, which are all pre-releases).
+tag="$(gh release list -R "$REPO" --exclude-drafts --limit 1 --json tagName -q '.[0].tagName')"
+if [[ -z "$tag" ]]; then
+  echo "No release found." >&2
+  exit 1
+fi
 version="${tag#v}"
 dmg="StackWerk-${version}-mac-${arch}.dmg"
 echo "Latest release: $tag ($dmg)"
