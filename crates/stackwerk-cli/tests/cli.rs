@@ -1,0 +1,405 @@
+//! Runs every command of the `stackwerk` tool on self-made files.
+
+// Test helpers: failures should panic loudly; test images are tiny.
+#![allow(
+    clippy::unwrap_used,
+    clippy::cast_precision_loss,
+    clippy::too_many_lines
+)]
+
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use stackwerk_cli::{EXIT_FAILURE, EXIT_USAGE, run};
+use stackwerk_core::Image;
+use stackwerk_io::{OutputFormat, OutputMetadata, SampleDepth, read, write};
+
+struct BrokenPipe;
+
+impl Write for BrokenPipe {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn args(list: &[&str]) -> Vec<OsString> {
+    std::iter::once("stackwerk")
+        .chain(list.iter().copied())
+        .map(OsString::from)
+        .collect()
+}
+
+fn stackwerk(list: &[&str]) -> (u8, String, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(&args(list), &mut out, &mut err);
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+fn gradient(width: usize, height: usize, channels: usize) -> Image {
+    let planes = (0..channels)
+        .map(|c| {
+            (0..width * height)
+                .map(|i| ((i % width) as f32 / width as f32 + 0.1 * c as f32).min(1.0))
+                .collect()
+        })
+        .collect();
+    Image::from_planes(width, height, planes).unwrap()
+}
+
+fn fixtures(dir: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    let png = dir.join("input.png");
+    write(
+        &png,
+        &gradient(40, 24, 3),
+        OutputFormat::Png {
+            depth: SampleDepth::Uint16,
+        },
+        &OutputMetadata::default(),
+    )
+    .unwrap();
+    let tagged = dir.join("tagged.png");
+    let metadata = OutputMetadata {
+        icc_profile: Some(stackwerk_color::ColorSpace::DisplayP3.icc(false)),
+        ..OutputMetadata::default()
+    };
+    write(
+        &tagged,
+        &gradient(16, 16, 3),
+        OutputFormat::Png {
+            depth: SampleDepth::Uint8,
+        },
+        &metadata,
+    )
+    .unwrap();
+    let gray = dir.join("gray.png");
+    write(
+        &gray,
+        &gradient(16, 16, 1),
+        OutputFormat::Png {
+            depth: SampleDepth::Uint8,
+        },
+        &OutputMetadata::default(),
+    )
+    .unwrap();
+    let dng = dir.join("raw.dng");
+    let camera = stackwerk_io::RawMetadata {
+        make: "Brand".into(),
+        model: "Body".into(),
+        lens: "Macro".into(),
+        iso: 100.0,
+        shutter: 0.004,
+        aperture: 8.0,
+        focal_length: 105.0,
+        timestamp: 0,
+    };
+    let raw_meta = OutputMetadata {
+        camera: Some(camera),
+        ..OutputMetadata::default()
+    };
+    write(
+        &dng,
+        &Image::from_planes(48, 32, vec![vec![0.2; 48 * 32]; 3]).unwrap(),
+        OutputFormat::Dng {
+            depth: SampleDepth::Uint16,
+        },
+        &raw_meta,
+    )
+    .unwrap();
+    (png, tagged, gray, dng)
+}
+
+#[test]
+fn version_help_and_usage_errors() {
+    let (code, out, err) = stackwerk(&["--version"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, format!("stackwerk {}\n", env!("CARGO_PKG_VERSION")));
+    let (code, out, _) = stackwerk(&["--help"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("convert") && out.contains("benchmark"),
+        "{out}"
+    );
+    for list in [
+        &[][..],
+        &["bogus"],
+        &["info", "--nope"],
+        &["convert", "a.png"],
+        &["convert", "a", "b", "--quality", "101"],
+    ] {
+        let (code, out, err) = stackwerk(list);
+        assert_eq!(code, EXIT_USAGE, "{list:?}");
+        assert_eq!(out, "");
+        assert!(err.contains("Usage") || err.contains("error"), "{err}");
+    }
+}
+
+#[test]
+fn describes_the_engine() {
+    let (code, out, _) = stackwerk(&["info"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with("StackWerk Engine ") && out.contains("LibRaw:   0.22"),
+        "{out}"
+    );
+    let (code, out, _) = stackwerk(&["info", "--json"]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["version"], stackwerk_core::VERSION);
+}
+
+#[test]
+fn describes_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (png, tagged, _, dng) = fixtures(dir.path());
+    let (code, out, _) = stackwerk(&[
+        "info",
+        png.to_str().unwrap(),
+        tagged.to_str().unwrap(),
+        dng.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("Format:      PNG (16 bit, 3 channels)"),
+        "{out}"
+    );
+    assert!(out.contains("Color:       assumed sRGB"));
+    assert!(out.contains("Color:       embedded ICC profile"));
+    assert!(out.contains("Color:       linear Rec. 2020"));
+    assert!(out.contains("Camera:      Brand Body"), "{out}");
+    let (code, out, _) = stackwerk(&["info", "--json", dng.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value[0]["format"], "RAW");
+    assert_eq!(value[0]["camera"]["make"], "Brand");
+    let (code, _, err) = stackwerk(&["info", dir.path().join("missing.png").to_str().unwrap()]);
+    assert_eq!(code, EXIT_FAILURE);
+    assert!(err.starts_with("stackwerk: cannot read"), "{err}");
+}
+
+#[test]
+fn converts_between_formats_and_color_spaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (png, tagged, gray, dng) = fixtures(dir.path());
+    let output = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let cases: Vec<(String, Vec<&str>)> = vec![
+        (output("a.tif"), vec![]),
+        (
+            output("b.tif"),
+            vec![
+                "--depth",
+                "32",
+                "--compression",
+                "lzw",
+                "--color-space",
+                "linear-rec2020",
+            ],
+        ),
+        (
+            output("c.tif"),
+            vec![
+                "--depth",
+                "8",
+                "--compression",
+                "none",
+                "--color-space",
+                "prophoto",
+            ],
+        ),
+        (output("d.png"), vec!["--color-space", "display-p3"]),
+        (
+            output("e.jpg"),
+            vec![
+                "--quality",
+                "80",
+                "--subsampling",
+                "420",
+                "--color-space",
+                "adobe-rgb-compatible",
+            ],
+        ),
+        (
+            output("f.jpeg"),
+            vec!["--subsampling", "422", "--strip-personal"],
+        ),
+        (output("g.dng"), vec!["--depth", "32"]),
+        (output("i.jpg"), vec![]),
+        (
+            output("h.bin"),
+            vec!["--format", "png", "--color-space", "source"],
+        ),
+    ];
+    for (target, extra) in &cases {
+        let mut list = vec!["convert", png.to_str().unwrap(), target.as_str()];
+        list.extend(extra);
+        let (code, out, err) = stackwerk(&list);
+        assert_eq!((code, err.as_str()), (0, ""), "{target}");
+        assert!(out.starts_with("Wrote "), "{out}");
+        let decoded = read(Path::new(target)).unwrap();
+        assert_eq!(
+            (decoded.image.width(), decoded.image.height()),
+            (40, 24),
+            "{target}"
+        );
+    }
+    // The source profile of a tagged file is kept.
+    let kept = output("kept.png");
+    assert_eq!(
+        stackwerk(&[
+            "convert",
+            tagged.to_str().unwrap(),
+            &kept,
+            "--color-space",
+            "source"
+        ])
+        .0,
+        0
+    );
+    assert!(read(Path::new(&kept)).unwrap().info.icc_profile.is_some());
+    // RAW input with RAW options.
+    let from_raw = output("raw.tif");
+    assert_eq!(
+        stackwerk(&[
+            "convert",
+            dng.to_str().unwrap(),
+            &from_raw,
+            "--half-size",
+            "--demosaic",
+            "vng"
+        ])
+        .0,
+        0
+    );
+    assert_eq!(read(Path::new(&from_raw)).unwrap().image.width(), 48);
+    for demosaic in ["linear", "ppg", "ahd", "dcb", "dht", "aahd"] {
+        assert_eq!(
+            stackwerk(&[
+                "convert",
+                dng.to_str().unwrap(),
+                &from_raw,
+                "--demosaic",
+                demosaic
+            ])
+            .0,
+            0,
+            "{demosaic}"
+        );
+    }
+    // Gray images cannot become DNG; unknown extensions need --format.
+    let (code, _, err) = stackwerk(&["convert", gray.to_str().unwrap(), &output("gray.dng")]);
+    assert_eq!(code, EXIT_USAGE);
+    assert!(err.contains("DNG output needs a color image"), "{err}");
+    let (code, _, err) = stackwerk(&["convert", png.to_str().unwrap(), &output("x.bmp")]);
+    assert_eq!(code, EXIT_USAGE);
+    assert!(err.contains("use --format"), "{err}");
+    // Color errors and missing inputs fail.
+    let (code, _, _) = stackwerk(&["convert", output("missing.png").as_str(), &output("y.tif")]);
+    assert_eq!(code, EXIT_FAILURE);
+}
+
+#[test]
+fn color_errors_are_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let broken = dir.path().join("broken.png");
+    let metadata = OutputMetadata {
+        icc_profile: Some(b"not a profile".to_vec()),
+        ..OutputMetadata::default()
+    };
+    write(
+        &broken,
+        &gradient(8, 8, 3),
+        OutputFormat::Png {
+            depth: SampleDepth::Uint8,
+        },
+        &metadata,
+    )
+    .unwrap();
+    let (code, _, err) = stackwerk(&[
+        "convert",
+        broken.to_str().unwrap(),
+        dir.path().join("o.tif").to_str().unwrap(),
+    ]);
+    assert_eq!(code, EXIT_FAILURE);
+    assert!(err.contains("unusable color profile"), "{err}");
+}
+
+#[test]
+fn benchmarks_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, _, _, dng) = fixtures(dir.path());
+    let (code, out, _) = stackwerk(&["benchmark", "decode", dir.path().to_str().unwrap()]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("4 files in") && out.contains("peak memory"),
+        "{out}"
+    );
+    let (code, out, _) = stackwerk(&[
+        "benchmark",
+        "decode",
+        "--json",
+        "--half-size",
+        dng.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["files"], 1);
+    // A linear (already demosaiced) DNG keeps its size in half-size mode.
+    assert_eq!(value["results"][0]["width"], 48);
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(
+        stackwerk(&["benchmark", "decode", empty.path().to_str().unwrap()]).0,
+        EXIT_USAGE
+    );
+    let broken = dir.path().join("broken.tif");
+    std::fs::write(&broken, b"II*\0nonsense").unwrap();
+    assert_eq!(
+        stackwerk(&["benchmark", "decode", broken.to_str().unwrap()]).0,
+        EXIT_FAILURE
+    );
+}
+
+#[test]
+fn write_errors_fail_the_command() {
+    let mut err = Vec::new();
+    let code = run(&args(&["info"]), &mut BrokenPipe, &mut err);
+    assert_eq!(code, EXIT_FAILURE);
+    assert_eq!(String::from_utf8(err).unwrap(), "stackwerk: pipe closed\n");
+    assert!(BrokenPipe.flush().is_ok());
+}
+
+#[test]
+fn the_binary_runs_and_reports_memory() {
+    let output = Command::new(env!("CARGO_BIN_EXE_stackwerk"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("stackwerk {}\n", env!("CARGO_PKG_VERSION"))
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_stackwerk"))
+        .arg("bogus")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+
+    let dir = tempfile::tempdir().unwrap();
+    let (png, _, _, _) = fixtures(dir.path());
+    let output = Command::new(env!("CARGO_BIN_EXE_stackwerk"))
+        .args(["benchmark", "decode", "--json"])
+        .arg(&png)
+        .output()
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(value["peakMegabytes"].as_f64().unwrap() > 0.0);
+}

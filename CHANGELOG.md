@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   focus breathing, sub-pixel motion, flicker, chromatic aberration and sensor
   noise. Metrics: PSNR, SSIM, MS-SSIM, mean ΔE2000, a halo metric, acutance
   and registration error.
+- Command-line tool: `stackwerk info <files>` describes images (format, size,
+  color, camera and exposure); `stackwerk convert` converts between TIFF,
+  PNG, JPEG and DNG with color-space, bit-depth, compression, JPEG quality and
+  subsampling, metadata and RAW options; `stackwerk benchmark decode` reports
+  decode time and peak memory per file.
 
 ## [0.1.0] - 2026-12-12
 

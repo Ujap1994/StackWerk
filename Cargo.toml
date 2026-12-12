@@ -13,8 +13,9 @@ authors = ["StackWerk contributors"]
 [workspace.dependencies]
 stackwerk-color = { path = "crates/stackwerk-color" }
 stackwerk-core = { path = "crates/stackwerk-core" }
+stackwerk-io = { path = "crates/stackwerk-io" }
 stackwerk-libraw = { path = "crates/stackwerk-libraw" }
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", features = ["derive", "wrap_help"] }
 napi = { version = "3.16", default-features = false, features = ["napi6"] }
 napi-build = "2.6"
 napi-derive = "3.7"

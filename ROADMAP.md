@@ -187,6 +187,11 @@ macro at f/8, about 3.8 GB.
 
 ### 6.1 Processing
 
+Measured in M1 on the reference machine (release build, one frame after the
+other, no parallel decoding yet): decoding the 60 RAW frames of the reference
+stack takes **54.8 s** with AHD demosaicing (0.91 s per frame, peak 765 MB)
+and **8.0 s** in half-size mode (0.13 s per frame, peak 341 MB).
+
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
 | Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s                                     |
@@ -350,10 +355,10 @@ depends on.
       registration error.
 - [ ] Benchmark harness (criterion + end-to-end timings as JSON) and a CI
       performance job.
-- [ ] Local reference-stack runner: decodes the maintainer's private stack and
+- [x] Local reference-stack runner: decodes the maintainer's private stack and
       reports time and memory (never committed).
 - [ ] Fuzzing of all decoders (`cargo fuzz`).
-- [ ] CLI: `stackwerk info`, `stackwerk convert`.
+- [x] CLI: `stackwerk info`, `stackwerk convert`.
 
 Exit criteria: round-trip tests for every format; generator and metrics in CI;
 decode time of the reference stack measured.

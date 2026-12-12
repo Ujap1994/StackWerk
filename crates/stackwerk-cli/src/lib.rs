@@ -3,18 +3,38 @@
 //! [`run`] takes the arguments and the output streams, so every command can
 //! be tested without starting a process.
 
+mod commands;
+pub mod memory;
+
 use std::ffi::OsString;
 use std::io::{self, Write};
+use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
-use serde_json::json;
-use stackwerk_core::EngineInfo;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use thiserror::Error;
 
-/// Exit code for a failed command (for example, output could not be written).
+/// Exit code for a failed command (for example, a file could not be read).
 pub const EXIT_FAILURE: u8 = 1;
 
-/// Exit code for invalid usage (unknown command or option).
+/// Exit code for invalid usage (unknown command, option or value).
 pub const EXIT_USAGE: u8 = 2;
+
+/// Why a command failed.
+#[derive(Debug, Error)]
+pub enum CliError {
+    /// Output could not be written.
+    #[error(transparent)]
+    Output(#[from] io::Error),
+    /// An image could not be read or written.
+    #[error(transparent)]
+    Image(#[from] stackwerk_io::IoError),
+    /// A color conversion failed.
+    #[error(transparent)]
+    Color(#[from] stackwerk_color::ColorError),
+    /// The arguments do not make sense together.
+    #[error("{0}")]
+    Usage(String),
+}
 
 #[derive(Parser)]
 #[command(
@@ -28,13 +48,45 @@ struct Cli {
     command: Command,
 }
 
+/// Demosaicing methods for RAW files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum DemosaicArg {
+    Linear,
+    Vng,
+    Ppg,
+    Ahd,
+    Dcb,
+    Dht,
+    Aahd,
+}
+
+/// How RAW files are decoded.
+#[derive(Debug, Clone, Copy, Args)]
+struct RawArgs {
+    /// Demosaicing method for RAW files.
+    #[arg(long, value_enum, default_value_t = DemosaicArg::Ahd)]
+    demosaic: DemosaicArg,
+    /// Decode RAW files at half size (fast previews).
+    #[arg(long)]
+    half_size: bool,
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Show information about the engine and this machine.
+    /// Show information about the engine, or about image files.
     Info {
+        /// Image files to describe (none: describe the engine).
+        files: Vec<PathBuf>,
         /// Print machine-readable JSON instead of text.
         #[arg(long)]
         json: bool,
+    },
+    /// Convert an image to TIFF, PNG, JPEG or DNG, with color management.
+    Convert(commands::convert::ConvertArgs),
+    /// Measure performance on your own files.
+    Benchmark {
+        #[command(subcommand)]
+        what: commands::benchmark::BenchmarkCommand,
     },
 }
 
@@ -46,7 +98,11 @@ pub fn run(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Ok(()) => 0,
             Err(error) => {
                 let _ = writeln!(err, "stackwerk: {error}");
-                EXIT_FAILURE
+                if matches!(error, CliError::Usage(_)) {
+                    EXIT_USAGE
+                } else {
+                    EXIT_FAILURE
+                }
             }
         },
         Err(error) => {
@@ -63,123 +119,31 @@ pub fn run(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
 }
 
-fn execute(cli: &Cli, out: &mut dyn Write) -> io::Result<()> {
-    let text = match &cli.command {
-        Command::Info { json } => info_text(&EngineInfo::current(), *json),
-    };
-    out.write_all(text.as_bytes())
-}
-
-fn info_text(info: &EngineInfo, as_json: bool) -> String {
-    if as_json {
-        format!("{:#}\n", json!(info))
-    } else {
-        format!(
-            "{} {}\nPlatform: {}-{}\nThreads:  {}\nBuild:    {}\n",
-            info.name,
-            info.version,
-            info.os,
-            info.arch,
-            info.threads,
-            profile_name(info.debug),
-        )
+fn execute(cli: &Cli, out: &mut dyn Write) -> Result<(), CliError> {
+    match &cli.command {
+        Command::Info { files, json } => commands::info::run(files, *json, out),
+        Command::Convert(args) => commands::convert::run(args, out),
+        Command::Benchmark { what } => commands::benchmark::run(what, out),
     }
 }
 
-fn profile_name(debug: bool) -> &'static str {
-    if debug { "debug" } else { "release" }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct BrokenPipe;
-
-    impl Write for BrokenPipe {
-        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed"))
+impl RawArgs {
+    fn decode_options(self) -> stackwerk_io::DecodeOptions {
+        use stackwerk_io::Demosaic;
+        let demosaic = match self.demosaic {
+            DemosaicArg::Linear => Demosaic::Linear,
+            DemosaicArg::Vng => Demosaic::Vng,
+            DemosaicArg::Ppg => Demosaic::Ppg,
+            DemosaicArg::Ahd => Demosaic::Ahd,
+            DemosaicArg::Dcb => Demosaic::Dcb,
+            DemosaicArg::Dht => Demosaic::Dht,
+            DemosaicArg::Aahd => Demosaic::Aahd,
+        };
+        stackwerk_io::DecodeOptions {
+            raw: stackwerk_io::RawOptions {
+                demosaic,
+                half_size: self.half_size,
+            },
         }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    fn run_with(args: &[&str]) -> (u8, String, String) {
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let args: Vec<OsString> = std::iter::once("stackwerk")
-            .chain(args.iter().copied())
-            .map(OsString::from)
-            .collect();
-        let code = run(&args, &mut out, &mut err);
-        (
-            code,
-            String::from_utf8(out).unwrap(),
-            String::from_utf8(err).unwrap(),
-        )
-    }
-
-    #[test]
-    fn version_goes_to_stdout() {
-        let (code, out, err) = run_with(&["--version"]);
-        assert_eq!(code, 0);
-        assert_eq!(out, format!("stackwerk {}\n", stackwerk_core::VERSION));
-        assert_eq!(err, "");
-    }
-
-    #[test]
-    fn help_lists_the_commands() {
-        let (code, out, _) = run_with(&["--help"]);
-        assert_eq!(code, 0);
-        assert!(out.contains("info"), "{out}");
-    }
-
-    #[test]
-    fn missing_or_unknown_commands_are_usage_errors() {
-        for args in [&[][..], &["bogus"], &["info", "--nope"]] {
-            let (code, out, err) = run_with(args);
-            assert_eq!(code, EXIT_USAGE, "{args:?}");
-            assert_eq!(out, "");
-            assert!(err.contains("Usage"), "{err}");
-        }
-    }
-
-    #[test]
-    fn info_prints_text() {
-        let (code, out, err) = run_with(&["info"]);
-        assert_eq!(code, 0);
-        assert!(out.starts_with("StackWerk Engine "), "{out}");
-        assert!(out.contains(&format!(
-            "Platform: {}-{}",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        )));
-        assert_eq!(err, "");
-    }
-
-    #[test]
-    fn info_prints_json() {
-        let (code, out, _) = run_with(&["info", "--json"]);
-        assert_eq!(code, 0);
-        let value: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(value["version"], stackwerk_core::VERSION);
-    }
-
-    #[test]
-    fn write_errors_fail_the_command() {
-        let mut err = Vec::new();
-        let args = ["stackwerk", "info"].map(OsString::from);
-        let code = run(&args, &mut BrokenPipe, &mut err);
-        assert_eq!(code, EXIT_FAILURE);
-        assert_eq!(String::from_utf8(err).unwrap(), "stackwerk: pipe closed\n");
-        assert!(BrokenPipe.flush().is_ok());
-    }
-
-    #[test]
-    fn profile_names() {
-        assert_eq!(profile_name(true), "debug");
-        assert_eq!(profile_name(false), "release");
     }
 }
