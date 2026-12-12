@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 The foundation release: an empty but real app that is built, tested and
 released for Windows, macOS and Linux on x64 and arm64.
 
@@ -69,4 +71,5 @@ released for Windows, macOS and Linux on x64 and arm64.
   every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
   markdownlint, Prettier, rustfmt, actionlint).
 
-[Unreleased]: https://github.com/Ujap1994/StackWerk/commits/main
+[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Ujap1994/StackWerk/releases/tag/v0.1.0

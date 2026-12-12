@@ -1,7 +1,7 @@
 # StackWerk Roadmap
 
-**Status:** M0 – Foundation and delivery pipeline in progress (2026-12-12),
-target release v0.1.0.
+**Status:** M0 – Foundation and delivery pipeline: all tasks done, release
+v0.1.0 in progress (2026-12-12).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -255,20 +255,20 @@ decision D2.
 
 ## 8. Milestone overview
 
-| Milestone | Content                                      | Release               | Status  |
-| --------- | -------------------------------------------- | --------------------- | ------- |
-| **M0**    | Foundation and delivery pipeline             | v0.1.0                | ⬜ next |
-| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜      |
-| **M2**    | Alignment                                    | v0.3.0                | ⬜      |
-| **M3**    | Fusion engines                               | v0.4.0                | ⬜      |
-| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜      |
-| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜      |
-| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜      |
-| **M7**    | Retouching                                   | v0.8.0                | ⬜      |
-| **M8**    | Workflow and automation                      | v0.9.0                | ⬜      |
-| **M9**    | Extras                                       | v0.10.0               | ⬜      |
-| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜      |
-| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜      |
+| Milestone | Content                                      | Release               | Status       |
+| --------- | -------------------------------------------- | --------------------- | ------------ |
+| **M0**    | Foundation and delivery pipeline             | v0.1.0                | 🔄 releasing |
+| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜           |
+| **M2**    | Alignment                                    | v0.3.0                | ⬜           |
+| **M3**    | Fusion engines                               | v0.4.0                | ⬜           |
+| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜           |
+| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜           |
+| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜           |
+| **M7**    | Retouching                                   | v0.8.0                | ⬜           |
+| **M8**    | Workflow and automation                      | v0.9.0                | ⬜           |
+| **M9**    | Extras                                       | v0.10.0               | ⬜           |
+| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜           |
+| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜           |
 
 Patch releases (v0.x.y) ship fixes between milestones. ✋ marks a checkpoint
 where the maintainer tests and accepts before the milestone is closed.
@@ -280,38 +280,39 @@ where the maintainer tests and accepts before the milestone is closed.
 Goal: an empty but real app that is built, tested, released in all 31 formats
 and installed automatically, so every later feature ships without friction.
 
-- [ ] Repository basics: `LICENSE` (D1), `README.md` with icon and disclaimer,
+- [x] Repository basics: `LICENSE` (D1), `README.md` with icon and disclaimer,
       `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`,
       `.editorconfig`, `docs/PROVENANCE.md`, generated `THIRD_PARTY_NOTICES.md`.
-- [ ] Monorepo: npm workspaces (`apps/desktop`) and a Cargo workspace
+- [x] Monorepo: npm workspaces (`apps/desktop`) and a Cargo workspace
       (`crates/*`); pinned toolchains (`rust-toolchain.toml`, `engines`).
-- [ ] **Icon:** design `assets/icon/stackwerk.svg` (own motif: thin focus planes
+- [x] **Icon:** design `assets/icon/stackwerk.svg` (own motif: thin focus planes
       merging into one sharp layer), generate `.icns`, `.ico`, PNG sets,
-      favicon, Linux and Flatpak icons with `scripts/generate-icons.mjs`; use it
-      in app, window, dock/taskbar, installers, README, docs, website.
-- [ ] Electron shell: single-instance lock; closing the window quits the app on
+      favicon, Linux and Flatpak icons with `scripts/generate-icons.mjs`
+      (`.icns` and `.ico` are derived by electron-builder); use it in app,
+      window, dock/taskbar, installers, README, docs, website.
+- [x] Electron shell: single-instance lock; closing the window quits the app on
       every OS; `contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP;
       typed preload IPC; utility-process engine host; native menu.
-- [ ] Disclaimer: About dialog and one-time first-start notice.
-- [ ] i18n with i18next: German and English, system language by default,
+- [x] Disclaimer: About dialog and one-time first-start notice.
+- [x] i18n with i18next: German and English, system language by default,
       switch in settings without restart, key-set test.
-- [ ] Rust skeleton: `stackwerk-core`, `stackwerk-node` (napi-rs),
+- [x] Rust skeleton: `stackwerk-core`, `stackwerk-node` (napi-rs),
       `stackwerk-cli` (`stackwerk --version`, `stackwerk info`); one real round
       trip UI → engine → Rust → UI visible in the app.
-- [ ] Tooling: ESLint, Prettier, strict `tsc`, Clippy, rustfmt, commitlint,
+- [x] Tooling: ESLint, Prettier, strict `tsc`, Clippy, rustfmt, commitlint,
       lefthook pre-commit hooks, `cargo deny`, JS license check, personal-data
       scan.
-- [ ] Tests: Vitest with 100 % thresholds, `cargo llvm-cov` with a 100 % gate,
+- [x] Tests: Vitest with 100 % thresholds, `cargo llvm-cov` with a 100 % gate,
       Playwright E2E smoke test (start, switch language, About, quit).
-- [ ] `ci.yml`: lint, types, unit tests, coverage, E2E on Windows, macOS and
+- [x] `ci.yml`: lint, types, unit tests, coverage, E2E on Windows, macOS and
       Linux, build check, caching.
-- [ ] `release.yml` (+ `release-snap.yml`): native runners, 24 desktop
+- [x] `release.yml` (+ `release-snap.yml`): native runners, 24 desktop
       packages, 6 CLI archives, `SHA256SUMS.txt`, asset-count check, pre-release
       flag and disclaimer below 1.0.0.
-- [ ] `scripts/version.mjs`, `scripts/release-notes.mjs`.
-- [ ] `scripts/install-latest-macos.sh`: download, verify checksum, replace the
+- [x] `scripts/version.mjs`, `scripts/release-notes.mjs`.
+- [x] `scripts/install-latest-macos.sh`: download, verify checksum, replace the
       installed app, clean up older copies.
-- [ ] Docs skeleton (VitePress) building in CI (published in M10).
+- [x] Docs skeleton (VitePress) building in CI (published in M10).
 - [ ] Release **v0.1.0** with all 31 assets; installed locally and started.
 
 Exit criteria: CI green on three OS; release with 31 assets; the installed app
