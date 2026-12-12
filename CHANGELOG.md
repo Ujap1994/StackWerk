@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-12
+## [0.2.1] - 2026-12-13
+
+The image core: StackWerk's engine now reads, color-manages and writes every
+supported format. This is the first published release of the 0.2 series and
+contains everything below.
+
+### Fixed
+
+- The engine builds on systems where C characters are unsigned (Linux on
+  arm64); this stopped the publication of 0.2.0.
 
 ### Added
 
@@ -65,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine benchmarks (decode, encode, color, generator, SSIM) normalized by a
   calibration workload; CI fails when one becomes more than 10 % slower than
   the committed baseline.
+
+## [0.2.0] - 2026-12-12 [YANKED]
+
+Not published: the Linux arm64 packages failed to build. All of its changes
+are part of 0.2.1 (listed above).
 
 ## [0.1.0] - 2026-12-12
 
@@ -130,6 +144,7 @@ released for Windows, macOS and Linux on x64 and arm64.
   every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
   markdownlint, Prettier, rustfmt, actionlint).
 
-[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...v0.2.1
 [0.2.0]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ujap1994/StackWerk/releases/tag/v0.1.0
