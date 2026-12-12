@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   32-bit float, linear Rec. 2020) for RAW-based stacks. ICC profiles, EXIF and
   XMP are embedded where the format allows. Files are written atomically, so
   an interrupted export never leaves a broken file.
+- Result metadata: descriptive EXIF fields (camera, lens, exposure, date) are
+  copied from a reference frame with the orientation reset to upright;
+  thumbnails and maker notes are dropped. An XMP packet records StackWerk's
+  version, the fusion method, its parameters and the number of frames. GPS
+  positions, serial numbers and owner or artist names can be stripped.
 
 ## [0.1.0] - 2026-12-12
 

@@ -334,7 +334,7 @@ depends on.
       DNG input.
 - [x] Encoders: TIFF 16-bit and 32-bit float (Deflate, LZW, none), JPEG
       (quality, subsampling), PNG 16-bit, **linear DNG** for RAW-based stacks.
-- [ ] Metadata: copy EXIF/XMP from a reference frame, embed ICC, add
+- [x] Metadata: copy EXIF/XMP from a reference frame, embed ICC, add
       StackWerk processing info to XMP (method, parameters, frame count);
       option to strip personal fields (GPS, serial numbers, owner).
 - [ ] Color: lcms2; source profile → linear working space → output profile

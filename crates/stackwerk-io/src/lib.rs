@@ -24,6 +24,7 @@ mod error;
 mod format;
 mod jpeg;
 mod jpeg_encoder;
+mod metadata;
 pub mod orientation;
 mod png_codec;
 mod raw;
@@ -42,4 +43,5 @@ pub use encode::{OutputFormat, OutputMetadata, SampleDepth, TiffCompression, enc
 pub use error::IoError;
 pub use format::{Format, RAW_EXTENSIONS};
 pub use jpeg_encoder::Subsampling;
+pub use metadata::{MetadataPolicy, ProcessingInfo, output_metadata};
 pub use stackwerk_libraw::{Demosaic, RawMetadata, RawOptions, libraw_version};
