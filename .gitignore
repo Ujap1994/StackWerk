@@ -1,0 +1,32 @@
+# Local, personal notes for Claude Code: never commit
+CLAUDE.local.md
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Node / Electron
+node_modules/
+dist/
+out/
+release/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Rust
+target/
+*.node
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Private test data
+/private/
+*.ARW
+*.arw
