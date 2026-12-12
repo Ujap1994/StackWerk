@@ -1,0 +1,28 @@
+[package]
+name = "stackwerk-node"
+description = "Node-API addon that loads the StackWerk engine into the desktop app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+# The addon is exercised by the desktop app's integration tests, which load
+# the built library into Node.js (apps/desktop/test/addon.test.ts).
+test = false
+doctest = false
+
+[dependencies]
+stackwerk-core.workspace = true
+napi.workspace = true
+napi-derive.workspace = true
+
+[build-dependencies]
+napi-build.workspace = true
+
+[lints]
+workspace = true

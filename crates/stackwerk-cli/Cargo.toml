@@ -1,0 +1,22 @@
+[package]
+name = "stackwerk-cli"
+description = "The stackwerk command-line tool (headless focus stacking and batch processing)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "stackwerk"
+path = "src/main.rs"
+
+[dependencies]
+stackwerk-core.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
