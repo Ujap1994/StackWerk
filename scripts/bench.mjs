@@ -39,6 +39,9 @@ const output = execFileSync(
     '--',
     '--output-format',
     'bencher',
+    // Criterion neither saves nor compares its own history: the comparison
+    // below is the only one.
+    '--discard-baseline',
     ...timing,
   ],
   {
@@ -46,9 +49,16 @@ const output = execFileSync(
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, CARGO_TERM_COLOR: 'never', NO_COLOR: '1' },
   },
 );
-const results = normalize(parseBencher(output));
+let results;
+try {
+  results = normalize(parseBencher(output));
+} catch (error) {
+  console.error(`Benchmark output:\n${output.slice(0, 4000)}`);
+  throw error;
+}
 const directory = join(root, 'benchmarks');
 mkdirSync(directory, { recursive: true });
 const machine = machineKey(`${process.platform}-${process.arch}`, cpus()[0]?.model ?? 'unknown');
