@@ -1,7 +1,7 @@
 # StackWerk Roadmap
 
-**Status:** M0 – Foundation and delivery pipeline: all tasks done, release
-v0.1.0 in progress (2026-12-12).
+**Status:** M0 done, v0.1.0 released (2026-12-12). Next: **M1 – Image core,
+I/O, color and quality lab** (target release v0.2.0).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -255,20 +255,20 @@ decision D2.
 
 ## 8. Milestone overview
 
-| Milestone | Content                                      | Release               | Status       |
-| --------- | -------------------------------------------- | --------------------- | ------------ |
-| **M0**    | Foundation and delivery pipeline             | v0.1.0                | 🔄 releasing |
-| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜           |
-| **M2**    | Alignment                                    | v0.3.0                | ⬜           |
-| **M3**    | Fusion engines                               | v0.4.0                | ⬜           |
-| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜           |
-| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜           |
-| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜           |
-| **M7**    | Retouching                                   | v0.8.0                | ⬜           |
-| **M8**    | Workflow and automation                      | v0.9.0                | ⬜           |
-| **M9**    | Extras                                       | v0.10.0               | ⬜           |
-| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜           |
-| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜           |
+| Milestone | Content                                      | Release               | Status      |
+| --------- | -------------------------------------------- | --------------------- | ----------- |
+| **M0**    | Foundation and delivery pipeline             | v0.1.0                | ✅ released |
+| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜ next     |
+| **M2**    | Alignment                                    | v0.3.0                | ⬜          |
+| **M3**    | Fusion engines                               | v0.4.0                | ⬜          |
+| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜          |
+| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜          |
+| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜          |
+| **M7**    | Retouching                                   | v0.8.0                | ⬜          |
+| **M8**    | Workflow and automation                      | v0.9.0                | ⬜          |
+| **M9**    | Extras                                       | v0.10.0               | ⬜          |
+| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜          |
+| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜          |
 
 Patch releases (v0.x.y) ship fixes between milestones. ✋ marks a checkpoint
 where the maintainer tests and accepts before the milestone is closed.
@@ -313,7 +313,7 @@ and installed automatically, so every later feature ships without friction.
 - [x] `scripts/install-latest-macos.sh`: download, verify checksum, replace the
       installed app, clean up older copies.
 - [x] Docs skeleton (VitePress) building in CI (published in M10).
-- [ ] Release **v0.1.0** with all 31 assets; installed locally and started.
+- [x] Release **v0.1.0** with all 31 assets; installed locally and started.
 
 Exit criteria: CI green on three OS; release with 31 assets; the installed app
 starts, shows the disclaimer, switches between German and English and quits
@@ -603,6 +603,7 @@ Goal: process many stacks without babysitting.
 
 ## 13. Roadmap changelog
 
-| Date       | Change                                                                                                                                        |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions. |
+| Date       | Change                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions.                            |
+| 2026-12-12 | M0 done: v0.1.0 released with all 31 assets (CI green on Windows, macOS and Linux, 100 % merged coverage, smoke tests of every package) and installed locally. Next: M1. |
