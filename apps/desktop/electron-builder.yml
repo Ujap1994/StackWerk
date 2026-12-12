@@ -1,0 +1,144 @@
+# Packaging configuration (electron-builder).
+# Release builds run in .github/workflows/release.yml on Windows, macOS and
+# Linux (x64 and arm64 each). Nothing is published from here: the workflow
+# collects the files and creates the GitHub release.
+appId: io.github.ujap1994.stackwerk
+productName: StackWerk
+copyright: Copyright © 2026 StackWerk contributors
+artifactName: StackWerk-${version}-${os}-${arch}.${ext}
+publish: null
+
+# Linux package names must not contain the npm scope.
+extraMetadata:
+  name: stackwerk
+  # Linux desktops match running windows to the .desktop entry by this name.
+  desktopName: stackwerk.desktop
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+# The native engine lives outside the asar archive so it can be loaded; the
+# license files ship next to it.
+extraResources:
+  - from: native
+    to: native
+    filter: ['*.node']
+  - from: ../../LICENSE
+    to: LICENSE
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+
+asar: true
+npmRebuild: false
+
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+# ---------------------------------------------------------------- macOS ----
+mac:
+  category: public.app-category.photography
+  icon: build/icon-macos.png
+  # Open-source builds are not notarized; "-" applies an ad-hoc signature,
+  # which Apple Silicon requires to run the app at all.
+  identity: '-'
+  hardenedRuntime: false
+  # The engine is shipped as one universal (lipo) binary in every macOS build.
+  x64ArchFiles: Contents/Resources/native/*.node
+  target:
+    - target: dmg
+      arch: [universal, arm64, x64]
+    - target: zip
+      arch: [universal, arm64, x64]
+
+dmg:
+  artifactName: StackWerk-${version}-mac-${arch}.${ext}
+
+# -------------------------------------------------------------- Windows ----
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+    - target: portable
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StackWerk
+  artifactName: StackWerk-${version}-win-${arch}-setup.${ext}
+
+portable:
+  artifactName: StackWerk-${version}-win-${arch}-portable.${ext}
+
+# ---------------------------------------------------------------- Linux ----
+linux:
+  executableName: stackwerk
+  syncDesktopName: true
+  icon: build/icons
+  category: Graphics
+  synopsis: Free, open-source focus stacking for macro photography
+  description: >-
+    StackWerk is a free, open-source focus-stacking application for macro
+    photography: import a focus stack, align it, fuse it into one sharp image,
+    retouch it and export it.
+  maintainer: StackWerk contributors <noreply@users.noreply.github.com>
+  vendor: StackWerk contributors
+  desktop:
+    entry:
+      StartupWMClass: StackWerk
+      Keywords: focus;stacking;macro;photography;
+  target:
+    - AppImage
+    - deb
+    - rpm
+    - pacman
+    - tar.gz
+    - snap
+    - flatpak
+
+deb:
+  artifactName: StackWerk-${version}-linux-${arch}.${ext}
+
+rpm:
+  artifactName: StackWerk-${version}-linux-${arch}.${ext}
+
+pacman:
+  artifactName: StackWerk-${version}-linux-${arch}.${ext}
+
+# Snap: core24 base, built directly on the Ubuntu 24.04 CI runner.
+snapcraft:
+  base: core24
+  artifactName: StackWerk-${version}-linux-${arch}.${ext}
+  core24:
+    useDestructiveMode: true
+    grade: stable
+    confinement: strict
+    summary: Free, open-source focus stacking for macro photography
+
+flatpak:
+  runtime: org.freedesktop.Platform
+  runtimeVersion: '25.08'
+  sdk: org.freedesktop.Sdk
+  base: org.electronjs.Electron2.BaseApp
+  baseVersion: '25.08'
+  finishArgs:
+    - --share=ipc
+    - --socket=x11
+    - --socket=wayland
+    - --device=dri
+    - --filesystem=home
+  artifactName: StackWerk-${version}-linux-${arch}.${ext}

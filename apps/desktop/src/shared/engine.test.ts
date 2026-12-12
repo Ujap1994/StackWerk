@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+
+import { isEngineInfo, isEngineReply, isEngineRequest } from './engine';
+
+const info = { name: 'E', version: '1', os: 'linux', arch: 'x86_64', threads: 4, debug: false };
+
+describe('engine message guards', () => {
+  it('recognizes requests', () => {
+    expect(isEngineRequest({ id: 1, method: 'engine.info' })).toBe(true);
+    expect(isEngineRequest({ id: '1', method: 'engine.info' })).toBe(false);
+    expect(isEngineRequest({ id: 1, method: 2 })).toBe(false);
+    expect(isEngineRequest(null)).toBe(false);
+    expect(isEngineRequest('x')).toBe(false);
+  });
+
+  it('recognizes replies', () => {
+    expect(isEngineReply({ id: 1, result: null })).toBe(true);
+    expect(isEngineReply({ id: 1, error: { code: 'timeout', message: '' } })).toBe(true);
+    expect(isEngineReply({ id: 1 })).toBe(false);
+    expect(isEngineReply({ result: 1 })).toBe(false);
+    expect(isEngineReply(undefined)).toBe(false);
+  });
+
+  it('recognizes engine info', () => {
+    expect(isEngineInfo(info)).toBe(true);
+    for (const key of Object.keys(info)) {
+      expect(isEngineInfo({ ...info, [key]: Symbol.iterator })).toBe(false);
+    }
+    expect(isEngineInfo(null)).toBe(false);
+  });
+});
