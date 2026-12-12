@@ -1,0 +1,17 @@
+[package]
+name = "stackwerk-lab"
+description = "StackWerk's quality lab: synthetic focus stacks with ground truth and image-quality metrics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+stackwerk-core.workspace = true
+stackwerk-color.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,54 @@
+# Quality lab
+
+Every alignment and fusion method in StackWerk is measured against **ground
+truth**. The crate `stackwerk-lab` creates synthetic focus stacks whose
+all-in-focus result and depth map are known exactly, and provides the
+metrics the quality gates use (ROADMAP §6.3).
+
+## Scenes
+
+Each scene is procedural and identical on every machine for a given seed.
+Depth runs from 0 (nearest) to 1 (farthest).
+
+| Scene      | What it tests                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `texture`  | Fine, multi-scale color texture on a tilted plane: continuous surfaces.                                                                                      |
+| `hairs`    | Thin dark and bright hairs crossing at different depths in front of a textured background: overlapping fine structures, the hardest case for focus stacking. |
+| `specular` | Glossy domes with highlights four times brighter than white: highlight handling.                                                                             |
+| `gradient` | Smooth color gradients on a curved surface: noise and banding.                                                                                               |
+| `edges`    | A high-contrast checkerboard far in front of a bright background: halos at depth discontinuities.                                                            |
+
+## Stack generator
+
+For each frame the focus plane moves from near to far. The generator then
+applies, in this order:
+
+1. **Defocus.** The thin-lens model makes the blur circle grow linearly with
+   the distance between a point's depth and the focus plane; the blur is a
+   Gaussian proportional to that circle. Depth layers are blurred separately
+   and composited from far to near, so a blurred foreground spills over the
+   background exactly where real lenses produce halos.
+2. **Geometry.** Focus breathing (magnification changes with focus),
+   sub-pixel shift and a small rotation, as a similarity transform about the
+   image center. The true transform of every frame is returned.
+3. **Lateral chromatic aberration.** Red is magnified and blue shrunk.
+4. **Exposure flicker.** A random gain per frame.
+5. **Sensor noise.** Poisson–Gaussian noise (shot noise plus read noise).
+
+`StackConfig::ideal(n)` switches every distortion off except the focus
+change, which isolates the fusion quality from the alignment quality.
+
+## Metrics
+
+| Metric             | Meaning                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| PSNR               | Peak signal-to-noise ratio in dB (peak 1.0).                                                                              |
+| SSIM               | Structural similarity (11 × 11 Gaussian window), averaged over channels.                                                  |
+| MS-SSIM            | Multi-scale SSIM on luminance, with up to five scales.                                                                    |
+| Mean ΔE2000        | Average CIEDE2000 color difference (CIE L\*a\*b\*, D50).                                                                  |
+| Halo               | Luminance error in a band around depth steps compared with the error elsewhere.                                           |
+| Acutance           | Mean Sobel gradient of luminance: higher is sharper.                                                                      |
+| Registration error | Largest corner displacement (pixels), rotation (degrees) and scale (percent) between an estimated and the true transform. |
+
+The initial targets are in ROADMAP §6.3; once a method has a measured
+baseline, its thresholds can only become stricter.

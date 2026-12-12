@@ -340,13 +340,13 @@ depends on.
 - [x] Color: lcms2; source profile → linear working space → output profile
       (sRGB, Display P3, Adobe RGB, ProPhoto, or source); RAW via camera
       matrix; tests with known color patches (ΔE2000).
-- [ ] **Synthetic stack generator** (`stackwerk-lab`): ground-truth sharp image
+- [x] **Synthetic stack generator** (`stackwerk-lab`): ground-truth sharp image
       and depth map → thin-lens defocus per frame, focus breathing, sub-pixel
       shift and rotation, exposure flicker, Poisson-Gaussian noise, lateral
       chromatic aberration. Scenes: fine textures, crossing hairs and bristles
       at different depths, specular highlights, smooth gradients, high-contrast
       edges (halo test).
-- [ ] Metrics: PSNR, SSIM, MS-SSIM, ΔE2000, halo metric, acutance,
+- [x] Metrics: PSNR, SSIM, MS-SSIM, ΔE2000, halo metric, acutance,
       registration error.
 - [ ] Benchmark harness (criterion + end-to-end timings as JSON) and a CI
       performance job.

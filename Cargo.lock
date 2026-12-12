@@ -814,6 +814,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stackwerk-lab"
+version = "0.1.0"
+dependencies = [
+ "stackwerk-color",
+ "stackwerk-core",
+]
+
+[[package]]
 name = "stackwerk-libraw"
 version = "0.1.0"
 dependencies = [

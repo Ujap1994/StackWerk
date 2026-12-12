@@ -11,6 +11,7 @@ repository = "https://github.com/Ujap1994/StackWerk"
 authors = ["StackWerk contributors"]
 
 [workspace.dependencies]
+stackwerk-color = { path = "crates/stackwerk-color" }
 stackwerk-core = { path = "crates/stackwerk-core" }
 stackwerk-libraw = { path = "crates/stackwerk-libraw" }
 clap = { version = "4.6", features = ["derive"] }

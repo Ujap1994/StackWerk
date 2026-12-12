@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Rec. 2020 or the source profile, with the matching ICC profile embedded.
 - CIEDE2000 color difference for the quality measurements, verified against
   the published reference data.
+- Quality lab: five synthetic scenes with known all-in-focus image and depth
+  map (fine texture, crossing hairs, specular highlights, smooth gradients,
+  high-contrast edges) and a stack generator with occlusion-aware defocus,
+  focus breathing, sub-pixel motion, flicker, chromatic aberration and sensor
+  noise. Metrics: PSNR, SSIM, MS-SSIM, mean ΔE2000, a halo metric, acutance
+  and registration error.
 
 ## [0.1.0] - 2026-12-12
 
