@@ -1,0 +1,39 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    // Keep a Changelog repeats "Added", "Fixed", … under every version.
+    "MD024": { "siblings_only": true },
+    "MD033": {
+      "allowed_elements": [
+        "h1",
+        "strong",
+        "img",
+        "p",
+        "br",
+        "picture",
+        "source",
+        "a",
+        "details",
+        "summary",
+        "kbd",
+        "video",
+      ],
+    },
+    "MD041": false,
+  },
+  "globs": ["**/*.md"],
+  "ignores": [
+    "CLAUDE.local.md",
+    "THIRD_PARTY_NOTICES.md",
+    "**/node_modules/**",
+    "**/target/**",
+    "**/out/**",
+    "**/release/**",
+    "**/coverage/**",
+    "**/test-results/**",
+    "**/playwright-report/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**",
+  ],
+}

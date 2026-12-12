@@ -30,3 +30,12 @@ target/
 /private/
 *.ARW
 *.arw
+
+# Generated
+apps/desktop/native/
+apps/desktop/out/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# Local deny list for the personal-data scan (never committed)
+.personal-data-denylist
