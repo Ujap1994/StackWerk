@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thumbnails and maker notes are dropped. An XMP packet records StackWerk's
   version, the fusion method, its parameters and the number of frames. GPS
   positions, serial numbers and owner or artist names can be stripped.
+- Color management with Little CMS: every frame is converted into a linear
+  Rec. 2020 working space (from its embedded ICC profile, from sRGB if there
+  is none, or directly for RAW files). Results can be written in sRGB,
+  Display P3, an Adobe RGB (1998) compatible space, ProPhoto RGB, linear
+  Rec. 2020 or the source profile, with the matching ICC profile embedded.
+- CIEDE2000 color difference for the quality measurements, verified against
+  the published reference data.
 
 ## [0.1.0] - 2026-12-12
 
