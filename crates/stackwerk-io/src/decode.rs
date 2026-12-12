@@ -11,6 +11,14 @@ use crate::{Format, IoError, jpeg, orientation, png_codec, raw, tiff_codec, webp
 /// today). Larger declared sizes are rejected before memory is allocated.
 pub const MAX_PIXELS: usize = 500_000_000;
 
+/// The most memory a decoder may use for the decoded samples of one image
+/// (4 GiB). A failed allocation would end the process, so every decoder
+/// enforces a limit instead of trusting the sizes a file declares.
+pub const MAX_DECODED_BYTES: usize = 4 << 30;
+
+/// The most memory one metadata value (ICC profile, tag array) may use (16 MiB).
+pub const MAX_METADATA_BYTES: usize = 16 << 20;
+
 /// A decoded image and what the file said about it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {

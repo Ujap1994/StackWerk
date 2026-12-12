@@ -49,8 +49,11 @@ jobs:
           cp seeds/"$TARGET"/* "corpus/$TARGET/"
           # -O: the release configuration that ships (third-party debug
           # assertions are not part of it; our own code is tested in debug).
+          # A single allocation above 4.5 GB means a decoder ignored its
+          # limit (MAX_DECODED_BYTES = 4 GiB) and counts as a failure.
           cargo "+$FUZZ_TOOLCHAIN" fuzz run -O "$TARGET" "corpus/$TARGET" -- \
-            -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb=4096 -timeout=30
+            -max_total_time="$SECONDS_PER_TARGET" -timeout=30 \
+            -rss_limit_mb=8192 -malloc_limit_mb=4608
       - name: Keep crashes
         if: failure()
         uses: actions/upload-artifact@v7

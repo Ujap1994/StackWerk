@@ -1,45 +1,46 @@
 {
-  "platform": "linux-x64",
-  "results": {
-    "calibration": {
-      "ns": 7186639,
-      "normalized": 1
-    },
-    "decode/tiff16-deflate-2mp": {
-      "ns": 61876797,
-      "normalized": 8.609977069948831
-    },
-    "decode/png16-2mp": {
-      "ns": 60194881,
-      "normalized": 8.375943330394083
-    },
-    "decode/jpeg-2mp": {
-      "ns": 20451783,
-      "normalized": 2.845806363725797
-    },
-    "decode/dng-linear-0.8mp": {
-      "ns": 17287914,
-      "normalized": 2.4055631568525984
-    },
-    "encode/tiff16-deflate-2mp": {
-      "ns": 429688301,
-      "normalized": 59.78988244713558
-    },
-    "encode/jpeg95-2mp": {
-      "ns": 117494627,
-      "normalized": 16.349037011598885
-    },
-    "color/srgb-to-working-2mp": {
-      "ns": 383469981,
-      "normalized": 53.3587370953237
-    },
-    "lab/defocus-512x384": {
-      "ns": 90721387,
-      "normalized": 12.623618217083118
-    },
-    "lab/ssim-1mp": {
-      "ns": 426323272,
-      "normalized": 59.32164840894332
+  "baselines": {
+    "darwin-arm64 Apple M3": {
+      "calibration": {
+        "ns": 3459396,
+        "normalized": 1
+      },
+      "decode/tiff16-deflate-2mp": {
+        "ns": 37628054,
+        "normalized": 10.87705888542393
+      },
+      "decode/png16-2mp": {
+        "ns": 38275208,
+        "normalized": 11.064130270139643
+      },
+      "decode/jpeg-2mp": {
+        "ns": 14436866,
+        "normalized": 4.173233130870244
+      },
+      "decode/dng-linear-0.8mp": {
+        "ns": 5463523,
+        "normalized": 1.579328587996286
+      },
+      "encode/tiff16-deflate-2mp": {
+        "ns": 232941479,
+        "normalized": 67.33588146601315
+      },
+      "encode/jpeg95-2mp": {
+        "ns": 40361520,
+        "normalized": 11.667215895491584
+      },
+      "color/srgb-to-working-2mp": {
+        "ns": 204416979,
+        "normalized": 59.09036693110589
+      },
+      "lab/defocus-512x384": {
+        "ns": 39993641,
+        "normalized": 11.560873921343495
+      },
+      "lab/ssim-1mp": {
+        "ns": 176900979,
+        "normalized": 51.13637727510814
+      }
     }
   }
 }

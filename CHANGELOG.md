@@ -55,7 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Quality
 
 - Fuzzing of every decoder, LibRaw and the EXIF handling with cargo-fuzz,
-  run for ten minutes per target every week.
+  run for ten minutes per target every week. It already found a TIFF file
+  that made the decoder try to allocate 118 GB: every decoder now enforces
+  fixed memory limits (4 GiB of image data, 16 MiB per metadata value), and
+  panics inside third-party JPEG code are turned into errors. All findings
+  are regression tests.
 - Engine benchmarks (decode, encode, color, generator, SSIM) normalized by a
   calibration workload; CI fails when one becomes more than 10 % slower than
   the committed baseline.

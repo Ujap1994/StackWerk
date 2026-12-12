@@ -5,7 +5,9 @@ use tiff::ColorType;
 use tiff::decoder::{Decoder, DecodingResult, Limits};
 use tiff::tags::Tag;
 
-use crate::decode::{check_size, from_samples, unorm8, unorm16};
+use crate::decode::{
+    MAX_DECODED_BYTES, MAX_METADATA_BYTES, check_size, from_samples, unorm8, unorm16,
+};
 use crate::{Decoded, Format, IoError, SourceColor, SourceInfo};
 
 const FORMAT: Format = Format::Tiff;
@@ -64,9 +66,15 @@ pub(crate) fn is_dng(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
+    // Bounded limits: a hostile file must not make the decoder allocate
+    // whatever its tags claim.
+    let mut limits = Limits::default();
+    limits.decoding_buffer_size = MAX_DECODED_BYTES;
+    limits.intermediate_buffer_size = MAX_DECODED_BYTES / 8;
+    limits.ifd_value_size = MAX_METADATA_BYTES;
     let mut decoder = Decoder::new(Cursor::new(bytes))
         .map_err(err)?
-        .with_limits(Limits::unlimited());
+        .with_limits(limits);
     let (w, h) = decoder.dimensions().map_err(err)?;
     let size = (w as usize, h as usize);
     check_size(size.0, size.1)?;
@@ -275,6 +283,22 @@ mod tests {
         assert!(!is_dng(b"MM\0*\0\0"));
         assert!(!is_dng(b"II*\0\xff\xff\0\0"));
         assert!(!is_dng(b"GIF89a"));
+    }
+
+    #[test]
+    fn refuses_absurd_tag_sizes() {
+        // An orientation entry that claims billions of values (found by fuzzing).
+        let mut file = tiff_raw(1, 1, &[8], &[1], 1, &[0], &[TiffEntry::short(274, &[1])]);
+        let ifd = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+        let count = u16::from_le_bytes(file[ifd..ifd + 2].try_into().unwrap()) as usize;
+        let entry = (0..count)
+            .map(|i| ifd + 2 + 12 * i)
+            .find(|&at| file[at..at + 2] == 274u16.to_le_bytes())
+            .unwrap();
+        file[entry + 2..entry + 4].copy_from_slice(&4u16.to_le_bytes());
+        file[entry + 4..entry + 8].copy_from_slice(&3_688_562_689u32.to_le_bytes());
+        let decoded = decode(&file).unwrap();
+        assert_eq!(decoded.info.orientation, 1);
     }
 
     #[test]

@@ -4,17 +4,27 @@
  * --check, fails if a benchmark became more than 10 % slower than in
  * benchmarks/baseline.json (timings normalized by the calibration benchmark).
  *
- * Usage: node scripts/bench.mjs [--check] [--quick]
+ * Usage: node scripts/bench.mjs [--check] [--record] [--quick]
+ *   --record  store the results as the baseline of this machine type
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { compare, MAX_REGRESSION, normalize, parseBencher } from './lib/bench.mjs';
+import {
+  baselineFor,
+  compare,
+  MAX_REGRESSION,
+  machineKey,
+  normalize,
+  parseBencher,
+} from './lib/bench.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const check = process.argv.includes('--check');
 const quick = process.argv.includes('--quick');
+const record = process.argv.includes('--record');
 const timing = quick
   ? ['--warm-up-time', '0.5', '--measurement-time', '1', '--sample-size', '10']
   : ['--warm-up-time', '2', '--measurement-time', '5', '--sample-size', '30'];
@@ -41,7 +51,8 @@ const output = execFileSync(
 const results = normalize(parseBencher(output));
 const directory = join(root, 'benchmarks');
 mkdirSync(directory, { recursive: true });
-const report = { platform: `${process.platform}-${process.arch}`, results };
+const machine = machineKey(`${process.platform}-${process.arch}`, cpus()[0]?.model ?? 'unknown');
+const report = { machine, results };
 writeFileSync(join(directory, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`);
 for (const [name, { ns, normalized }] of Object.entries(results)) {
   console.log(
@@ -50,11 +61,14 @@ for (const [name, { ns, normalized }] of Object.entries(results)) {
 }
 const baselineFile = join(directory, 'baseline.json');
 if (check) {
-  if (!existsSync(baselineFile)) {
-    console.log('No benchmarks/baseline.json yet: nothing to compare.');
+  // Timing ratios differ between CPU models, so a baseline only applies to
+  // the machine type it was measured on.
+  const file = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : null;
+  const baseline = baselineFor(file, machine);
+  if (baseline === null) {
+    console.log(`No baseline for "${machine}" in benchmarks/baseline.json: nothing to compare.`);
   } else {
-    const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
-    const { regressions, unknown } = compare(results, baseline.results);
+    const { regressions, unknown } = compare(results, baseline);
     for (const name of unknown) console.log(`(new benchmark without baseline: ${name})`);
     for (const { name, before, after, change } of regressions) {
       console.error(
@@ -69,4 +83,12 @@ if (check) {
     }
     console.log('✓ no benchmark regressed by more than 10 %');
   }
+}
+if (record) {
+  const file = existsSync(baselineFile)
+    ? JSON.parse(readFileSync(baselineFile, 'utf8'))
+    : { baselines: {} };
+  file.baselines = { ...file.baselines, [machine]: results };
+  writeFileSync(baselineFile, `${JSON.stringify(file, null, 2)}\n`);
+  console.log(`Recorded the baseline of "${machine}".`);
 }

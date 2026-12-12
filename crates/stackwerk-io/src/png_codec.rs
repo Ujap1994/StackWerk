@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use png::{BitDepth, ColorType, Decoder, Limits, Transformations};
 
-use crate::decode::{MAX_PIXELS, check_size, from_samples, unorm8, unorm16};
+use crate::decode::{MAX_DECODED_BYTES, check_size, from_samples, unorm8, unorm16};
 use crate::{Decoded, Format, IoError, SourceColor, SourceInfo, orientation};
 
 const FORMAT: Format = Format::Png;
@@ -15,7 +15,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
     let mut decoder = Decoder::new_with_limits(
         Cursor::new(bytes),
         Limits {
-            bytes: MAX_PIXELS * 8,
+            bytes: MAX_DECODED_BYTES,
         },
     );
     // Palette images become RGB, low bit depths 8 bit, transparency alpha.

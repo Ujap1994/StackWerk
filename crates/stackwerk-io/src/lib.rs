@@ -36,8 +36,8 @@ mod webp;
 pub(crate) mod testing;
 
 pub use decode::{
-    DecodeOptions, Decoded, MAX_PIXELS, SourceColor, SourceInfo, decode, decode_with, read,
-    read_with,
+    DecodeOptions, Decoded, MAX_DECODED_BYTES, MAX_METADATA_BYTES, MAX_PIXELS, SourceColor,
+    SourceInfo, decode, decode_with, read, read_with,
 };
 pub use encode::{OutputFormat, OutputMetadata, SampleDepth, TiffCompression, encode, write};
 pub use error::IoError;

@@ -9,11 +9,17 @@ export const CALIBRATION = 'calibration';
 /** Allowed slowdown before CI fails (ROADMAP §5.1: 10 %). */
 export const MAX_REGRESSION = 0.1;
 
+/** Removes ANSI color codes. */
+export function stripAnsi(text) {
+  // eslint-disable-next-line no-control-regex -- ANSI escape sequences start with ESC
+  return text.replace(/\u001b\[[0-9;]*m/gu, '');
+}
+
 /** Parses lines like `test name ... bench: 1,234 ns/iter (+/- 56)`. */
 export function parseBencher(text) {
   const results = {};
-  for (const line of text.split(/\r?\n/u)) {
-    const match = /^test (\S+) \.\.\. bench:\s+([\d,.]+) ns\/iter/u.exec(line);
+  for (const line of stripAnsi(text).split(/\r?\n/u)) {
+    const match = /^\s*test\s+(\S+)\s+\.\.\.\s+bench:\s+([\d,.]+)\s+ns\/iter/u.exec(line);
     if (match !== null) {
       results[match[1]] = Number(match[2].replaceAll(',', ''));
     }
@@ -48,4 +54,14 @@ export function compare(current, baseline, limit = MAX_REGRESSION) {
     }
   }
   return { regressions, unknown };
+}
+
+/** The key of a machine in the baseline file: platform and CPU model. */
+export function machineKey(platform, cpu) {
+  return `${platform} ${cpu.trim().replace(/\s+/gu, ' ')}`;
+}
+
+/** The baseline results for one machine, or null if there are none. */
+export function baselineFor(file, key) {
+  return file?.baselines?.[key] ?? null;
 }

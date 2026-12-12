@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use image_webp::WebPDecoder;
 
-use crate::decode::{check_size, from_samples, unorm8};
+use crate::decode::{MAX_DECODED_BYTES, check_size, from_samples, unorm8};
 use crate::{Decoded, Format, IoError, SourceColor, SourceInfo, orientation};
 
 const FORMAT: Format = Format::WebP;
@@ -13,6 +13,7 @@ fn err(error: impl std::fmt::Display) -> IoError {
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
     let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(err)?;
+    decoder.set_memory_limit(MAX_DECODED_BYTES);
     let (w, h) = decoder.dimensions();
     let size = (w as usize, h as usize);
     check_size(size.0, size.1)?;

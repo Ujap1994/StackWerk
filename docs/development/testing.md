@@ -67,10 +67,14 @@ timing is divided by a fixed `calibration` workload measured in the same run,
 which makes results from different machines comparable. The results are
 written to `benchmarks/latest.json`.
 
-The **Performance** job in CI runs `npm run bench:check`: any benchmark that
-becomes more than 10 % slower than in `benchmarks/baseline.json` fails the
-build. The baseline comes from the CI runners and is only updated on purpose,
-together with the change that made a benchmark faster.
+Timing ratios still differ between CPU models (a JPEG decoder is relatively
+faster on one processor than on another), so `benchmarks/baseline.json` keeps
+one baseline per machine type (platform and CPU model). The **Performance**
+job in CI runs `npm run bench:check`: on a machine type with a baseline, any
+benchmark that becomes more than 10 % slower fails the build; a new machine
+type is reported and can be added with `node scripts/bench.mjs --record`.
+Baselines are only updated on purpose, together with the change that made a
+benchmark faster.
 
 End-to-end budgets on real stacks (ROADMAP §6) are measured on the reference
 machine with `stackwerk benchmark decode` and, from milestone M5, the full
