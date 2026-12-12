@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>StackWerk</title>
+  <!-- StackWerk icon (own design): thin, out-of-focus planes that merge into
+       one sharp layer. Blur decreases from the top plane to the sharp one. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2c44"/>
+      <stop offset="1" stop-color="#0b131f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.72" r="0.5">
+      <stop offset="0" stop-color="#ff9a4d" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ff9a4d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sharp" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.55" stop-color="#ff9a4d"/>
+      <stop offset="1" stop-color="#f26b2a"/>
+    </linearGradient>
+    <linearGradient id="plane" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5ec8ff"/>
+      <stop offset="1" stop-color="#8f9bff"/>
+    </linearGradient>
+    <filter id="blur3" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="blur2" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="blur1" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <clipPath id="tile">
+      <rect width="1024" height="1024" rx="228"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+    <!-- Focus planes, from far (most blurred) to near. -->
+    <path d="M512 196 L812 336 L512 476 L212 336 Z" fill="url(#plane)" opacity="0.38" filter="url(#blur3)"/>
+    <path d="M512 280 L812 420 L512 560 L212 420 Z" fill="url(#plane)" opacity="0.5" filter="url(#blur2)"/>
+    <path d="M512 364 L812 504 L512 644 L212 504 Z" fill="url(#plane)" opacity="0.66" filter="url(#blur1)"/>
+    <!-- The sharp result layer. -->
+    <path d="M512 468 L832 618 L512 768 L192 618 Z" fill="url(#sharp)"/>
+    <path d="M512 468 L832 618 L512 768 L192 618 Z" fill="none" stroke="#fff4e0" stroke-width="10" stroke-linejoin="round" opacity="0.9"/>
+    <!-- Thickness of the sharp layer. -->
+    <path d="M192 618 L512 768 L512 808 L192 658 Z" fill="#c4531c"/>
+    <path d="M832 618 L512 768 L512 808 L832 658 Z" fill="#9c3f12"/>
+    <!-- Focus point on the sharp layer. -->
+    <circle cx="512" cy="618" r="34" fill="none" stroke="#1b2c44" stroke-width="12"/>
+    <path d="M512 560 V590 M512 646 V676 M444 618 H474 M550 618 H580" stroke="#1b2c44" stroke-width="12" stroke-linecap="round"/>
+  </g>
+</svg>
