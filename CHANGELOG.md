@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Engine image core: planar 32-bit float images, tiled processing with an
+  apron (tile-by-tile results equal whole-image results), a shared memory
+  budget and memory-mapped scratch files for large stacks.
+
 ## [0.1.0] - 2026-12-12
 
 The foundation release: an empty but real app that is built, tested and

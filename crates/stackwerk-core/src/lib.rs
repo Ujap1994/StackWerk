@@ -5,11 +5,21 @@
 //! out. Keeping the boundary this narrow makes the engine easy to run in a
 //! separate, crash-isolated process.
 
-mod engine;
-mod info;
+// Test data is generated from small integers; exact comparisons are intended.
+#![cfg_attr(test, allow(clippy::cast_precision_loss, clippy::float_cmp))]
 
+pub mod budget;
+mod engine;
+pub mod image;
+mod info;
+pub mod scratch;
+pub mod tile;
+
+pub use budget::{BudgetExceeded, MemoryBudget, Reservation};
 pub use engine::{Engine, ErrorCode, METHODS};
+pub use image::{Image, ImageError, Rect};
 pub use info::EngineInfo;
+pub use scratch::{ScratchDir, SpilledImage};
 
 /// The engine version (the version of the Rust workspace).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

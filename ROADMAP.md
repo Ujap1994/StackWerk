@@ -325,7 +325,7 @@ Goal: read and write every supported format losslessly, process in a correct
 color pipeline, and have the measuring tools that every later quality gate
 depends on.
 
-- [ ] Image model: planar `f32` buffers, tiles with apron, memory-budget
+- [x] Image model: planar `f32` buffers, tiles with apron, memory-budget
       manager, memory-mapped scratch spill for large stacks.
 - [ ] Decoders: TIFF (8/16/32-bit float; none, LZW, Deflate, PackBits; strips
       and tiles; BigTIFF), JPEG (with EXIF orientation), PNG (8/16-bit), WebP.
