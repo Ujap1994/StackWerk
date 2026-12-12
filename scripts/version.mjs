@@ -19,6 +19,7 @@ import {
   parseVersion,
   releaseChangelog,
   setCargoVersion,
+  setLockVersion,
   setPackageVersion,
 } from './lib/version.mjs';
 
@@ -40,13 +41,10 @@ function setVersion(version) {
     write(file, setPackageVersion(read(file), version));
   }
   write('Cargo.toml', setCargoVersion(read('Cargo.toml'), version));
-  // Bring both lock files up to date with the new workspace version.
+  // Only the workspace versions change in the lock files (a full
+  // `npm install` would also rewrite the platform-specific packages).
+  write('package-lock.json', setLockVersion(read('package-lock.json'), version, ['apps/desktop']));
   execFileSync('cargo', ['update', '--workspace', '--offline'], { cwd: root, stdio: 'inherit' });
-  execFileSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit'], {
-    cwd: root,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
 }
 
 const [command, argument] = process.argv.slice(2);

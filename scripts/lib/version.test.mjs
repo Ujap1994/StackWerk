@@ -7,6 +7,7 @@ import {
   parseVersion,
   releaseChangelog,
   setCargoVersion,
+  setLockVersion,
   setPackageVersion,
 } from './version.mjs';
 
@@ -27,6 +28,24 @@ describe('manifests', () => {
     assert.ok(updated.includes('[dependencies]\nversion = "9"'));
     assert.equal(cargoVersion('[package]\nversion = "1.0.0"'), undefined);
     assert.throws(() => setCargoVersion('[package]\n', '1.0.0'), /no \[workspace.package\]/u);
+  });
+
+  it('updates the root and workspace entries of package-lock.json only', () => {
+    const lock = JSON.stringify({
+      version: '0.0.0',
+      packages: {
+        '': { version: '0.0.0' },
+        'apps/a': { version: '0.0.0' },
+        'node_modules/x': { version: '0.0.0' },
+      },
+    });
+    const updated = JSON.parse(setLockVersion(lock, '0.1.0', ['apps/a']));
+    assert.equal(updated.version, '0.1.0');
+    assert.equal(updated.packages[''].version, '0.1.0');
+    assert.equal(updated.packages['apps/a'].version, '0.1.0');
+    assert.equal(updated.packages['node_modules/x'].version, '0.0.0');
+    assert.throws(() => setLockVersion(lock, '0.1.0', ['apps/b']), /no entry "apps\/b"/u);
+    assert.throws(() => setLockVersion('{}', '0.1.0', []), /no entry ""/u);
   });
 
   it('validates versions', () => {

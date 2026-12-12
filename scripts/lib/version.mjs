@@ -19,6 +19,22 @@ export function setPackageVersion(text, version) {
   return `${JSON.stringify(json, null, 2)}\n`;
 }
 
+/**
+ * package-lock.json with a new version for the root package and the given
+ * workspaces. Only these fields change; npm writes the same format.
+ */
+export function setLockVersion(text, version, workspaces) {
+  const lock = JSON.parse(text);
+  lock.version = version;
+  for (const path of ['', ...workspaces]) {
+    if (lock.packages?.[path] === undefined) {
+      throw new Error(`package-lock.json has no entry "${path}"`);
+    }
+    lock.packages[path].version = version;
+  }
+  return `${JSON.stringify(lock, null, 2)}\n`;
+}
+
 /** The workspace version in Cargo.toml, or undefined. */
 export function cargoVersion(text) {
   return CARGO_VERSION.exec(text)?.[2];
