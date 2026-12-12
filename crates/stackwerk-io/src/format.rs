@@ -11,7 +11,16 @@ pub enum Format {
     Png,
     /// WebP (lossy and lossless).
     WebP,
+    /// Camera RAW files and DNG, decoded with LibRaw.
+    Raw,
 }
+
+/// File extensions of camera RAW formats (lower case).
+pub const RAW_EXTENSIONS: &[&str] = &[
+    "3fr", "ari", "arw", "bay", "cr2", "cr3", "crw", "dcr", "dng", "erf", "fff", "gpr", "iiq",
+    "k25", "kdc", "mef", "mos", "mrw", "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl",
+    "sr2", "srf", "srw", "x3f",
+];
 
 impl Format {
     /// Detects the format from the first bytes of a file.
@@ -40,6 +49,12 @@ impl Format {
         }
     }
 
+    /// `true` if a file extension (without the dot) belongs to a RAW format.
+    #[must_use]
+    pub fn is_raw_extension(extension: &str) -> bool {
+        RAW_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+    }
+
     /// The usual name of the format.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -48,6 +63,7 @@ impl Format {
             Self::Jpeg => "JPEG",
             Self::Png => "PNG",
             Self::WebP => "WebP",
+            Self::Raw => "RAW",
         }
     }
 }
@@ -81,10 +97,25 @@ mod tests {
 
     #[test]
     fn names() {
-        let names: Vec<String> = [Format::Tiff, Format::Jpeg, Format::Png, Format::WebP]
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        assert_eq!(names, ["TIFF", "JPEG", "PNG", "WebP"]);
+        let names: Vec<String> = [
+            Format::Tiff,
+            Format::Jpeg,
+            Format::Png,
+            Format::WebP,
+            Format::Raw,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(names, ["TIFF", "JPEG", "PNG", "WebP", "RAW"]);
+    }
+
+    #[test]
+    fn knows_raw_extensions() {
+        assert!(Format::is_raw_extension("ARW"));
+        assert!(Format::is_raw_extension("dng"));
+        assert!(Format::is_raw_extension("CR3"));
+        assert!(!Format::is_raw_extension("tif"));
+        assert!(!Format::is_raw_extension(""));
     }
 }

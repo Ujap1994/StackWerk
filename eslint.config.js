@@ -14,6 +14,7 @@ export default tseslint.config(
     // Generated output is never linted.
     ignores: [
       '**/node_modules/**',
+      'third_party/**',
       '**/out/**',
       '**/dist/**',
       '**/release/**',

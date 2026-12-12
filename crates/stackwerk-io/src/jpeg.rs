@@ -3,7 +3,7 @@ use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
 use crate::decode::{check_size, from_samples, unorm8};
-use crate::{Decoded, Format, IoError, SourceInfo, orientation};
+use crate::{Decoded, Format, IoError, SourceColor, SourceInfo, orientation};
 
 const FORMAT: Format = Format::Jpeg;
 
@@ -38,6 +38,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
             icc_profile: decoder.icc_profile(),
             exif,
             orientation,
+            color: SourceColor::Encoded,
+            camera: None,
         },
     })
 }

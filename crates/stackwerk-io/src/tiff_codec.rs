@@ -6,7 +6,7 @@ use tiff::decoder::{Decoder, DecodingResult, Limits};
 use tiff::tags::Tag;
 
 use crate::decode::{check_size, from_samples, unorm8, unorm16};
-use crate::{Decoded, Format, IoError, SourceInfo};
+use crate::{Decoded, Format, IoError, SourceColor, SourceInfo};
 
 const FORMAT: Format = Format::Tiff;
 
@@ -30,6 +30,37 @@ fn layout(color: ColorType) -> Result<(usize, usize, bool, u8), IoError> {
             format!("color type {other:?}"),
         )),
     }
+}
+
+/// `true` for DNG files (a classic TIFF whose first directory has a
+/// `DNGVersion` tag): they hold RAW data.
+pub(crate) fn is_dng(bytes: &[u8]) -> bool {
+    const DNG_VERSION: u16 = 50706;
+    let little = bytes.starts_with(b"II*\0");
+    if !little && !bytes.starts_with(b"MM\0*") {
+        return false;
+    }
+    let u16_at = |at: usize| -> Option<u16> {
+        let pair: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(pair)
+        } else {
+            u16::from_be_bytes(pair)
+        })
+    };
+    let u32_at = |at: usize| -> Option<u32> {
+        let quad: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
+        Some(if little {
+            u32::from_le_bytes(quad)
+        } else {
+            u32::from_be_bytes(quad)
+        })
+    };
+    let Some(ifd) = u32_at(4).map(|offset| offset as usize) else {
+        return false;
+    };
+    let count = u16_at(ifd).map_or(0, usize::from);
+    (0..count).any(|i| u16_at(ifd + 2 + 12 * i) == Some(DNG_VERSION))
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
@@ -94,6 +125,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
             icc_profile,
             exif: None,
             orientation,
+            color: SourceColor::Encoded,
+            camera: None,
         },
     })
 }
@@ -230,6 +263,18 @@ mod tests {
         assert_eq!(decoded.info.icc_profile, Some(profile));
         assert_eq!(decoded.info.orientation, 8);
         assert_eq!((decoded.image.width(), decoded.image.height()), (1, 2));
+    }
+
+    #[test]
+    fn recognizes_dng_files() {
+        assert!(is_dng(&crate::testing::synthetic_dng(4, 4, |_, _| 0)));
+        assert!(!is_dng(&encode::<colortype::Gray8>(1, 1, &[0])));
+        let mut big_endian = b"MM\0*\0\0\0\x08\0\x01".to_vec();
+        big_endian.extend_from_slice(&[0xC6, 0x12, 0, 1, 0, 0, 0, 4, 1, 4, 0, 0]);
+        assert!(is_dng(&big_endian));
+        assert!(!is_dng(b"MM\0*\0\0"));
+        assert!(!is_dng(b"II*\0\xff\xff\0\0"));
+        assert!(!is_dng(b"GIF89a"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { LICENSE_FILE, renderNotices, shippedCrates } from './notices.mjs';
+import { LICENSE_FILE, libRawVersion, renderNotices, shippedCrates } from './notices.mjs';
 
 const metadata = {
   workspace_members: ['core', 'cli'],
@@ -124,5 +124,14 @@ describe('renderNotices', () => {
       assert.ok(LICENSE_FILE.test(name), name);
     }
     assert.ok(!LICENSE_FILE.test('README.md'));
+  });
+});
+
+describe('libRawVersion', () => {
+  it('reads the version defines', () => {
+    const header =
+      '#define LIBRAW_MAJOR_VERSION 0\n#define LIBRAW_MINOR_VERSION 22\n#define LIBRAW_PATCH_VERSION 3\n';
+    assert.equal(libRawVersion(header), '0.22.3');
+    assert.equal(libRawVersion('#define LIBRAW_MAJOR_VERSION 0'), null);
   });
 });

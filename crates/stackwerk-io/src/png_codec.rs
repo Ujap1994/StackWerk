@@ -3,7 +3,7 @@ use std::io::Cursor;
 use png::{BitDepth, ColorType, Decoder, Limits, Transformations};
 
 use crate::decode::{MAX_PIXELS, check_size, from_samples, unorm8, unorm16};
-use crate::{Decoded, Format, IoError, SourceInfo, orientation};
+use crate::{Decoded, Format, IoError, SourceColor, SourceInfo, orientation};
 
 const FORMAT: Format = Format::Png;
 
@@ -64,6 +64,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
             icc_profile,
             exif,
             orientation,
+            color: SourceColor::Encoded,
+            camera: None,
         },
     })
 }

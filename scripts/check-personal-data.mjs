@@ -11,7 +11,7 @@
  * git-ignored file `.personal-data-denylist`, one per line.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { isBinary, parseDenyList, scanText } from './lib/privacy.mjs';
@@ -33,7 +33,9 @@ const files = (
     : git(['ls-files', '-z'])
 )
   .split('\0')
-  .filter((file) => file !== '' && !EXEMPT.has(file));
+  .filter((file) => file !== '' && !EXEMPT.has(file))
+  // Git submodules (third_party/*) are folders with their own history.
+  .filter((file) => !(existsSync(join(root, file)) && statSync(join(root, file)).isDirectory()));
 
 const findings = [];
 for (const file of files) {

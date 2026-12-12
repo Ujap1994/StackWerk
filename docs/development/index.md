@@ -9,6 +9,8 @@ StackWerk is a monorepo: an Electron app written in TypeScript
   package manager is needed).
 - [Rust](https://rustup.rs/) via rustup. The exact version is pinned in
   `rust-toolchain.toml` and installed automatically.
+- A C++ compiler (Xcode command-line tools, Visual Studio Build Tools or
+  GCC/Clang): LibRaw is compiled from source.
 - For coverage reports: [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov)
   and a nightly toolchain with `llvm-tools-preview` (branch coverage is not
   stable in Rust yet).
@@ -21,8 +23,8 @@ cargo install cargo-llvm-cov
 ## First steps
 
 ```bash
-git clone https://github.com/Ujap1994/StackWerk.git
-cd StackWerk
+git clone --recursive https://github.com/Ujap1994/StackWerk.git
+cd StackWerk                      # (existing clone: git submodule update --init)
 npm install                       # dependencies and Git hooks (lefthook)
 node node_modules/electron/install.js   # downloads the Electron binary
 npm run dev                       # builds the engine and starts the app

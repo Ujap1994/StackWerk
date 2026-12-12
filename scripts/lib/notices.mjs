@@ -40,6 +40,15 @@ export function shippedCrates(metadata) {
     }));
 }
 
+/** LibRaw's version from `libraw/libraw_version.h`, or null. */
+export function libRawVersion(header) {
+  const part = (name) => new RegExp(`#define LIBRAW_${name}_VERSION (\\d+)`, 'u').exec(header)?.[1];
+  const [major, minor, patch] = ['MAJOR', 'MINOR', 'PATCH'].map(part);
+  return major === undefined || minor === undefined || patch === undefined
+    ? null
+    : `${major}.${minor}.${patch}`;
+}
+
 function normalizeText(text) {
   return text
     .replaceAll('\r\n', '\n')

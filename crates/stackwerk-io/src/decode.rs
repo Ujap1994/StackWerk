@@ -1,9 +1,11 @@
+use std::ffi::OsStr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use stackwerk_core::Image;
+use stackwerk_libraw::{RawMetadata, RawOptions};
 
-use crate::{Format, IoError, jpeg, orientation, png_codec, tiff_codec, webp};
+use crate::{Format, IoError, jpeg, orientation, png_codec, raw, tiff_codec, webp};
 
 /// The largest image StackWerk decodes: 500 megapixels (far above any camera
 /// today). Larger declared sizes are rejected before memory is allocated.
@@ -19,8 +21,25 @@ pub struct Decoded {
     pub info: SourceInfo,
 }
 
+/// How the decoded values relate to light.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceColor {
+    /// Values as stored in the file: described by the ICC profile if there
+    /// is one, otherwise assumed to be sRGB.
+    Encoded,
+    /// Linear light in Rec. 2020 primaries (RAW files).
+    LinearRec2020,
+}
+
+/// Options for decoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DecodeOptions {
+    /// Demosaicing and size of RAW files.
+    pub raw: RawOptions,
+}
+
 /// Facts about a decoded file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SourceInfo {
     /// The file format.
     pub format: Format,
@@ -36,6 +55,10 @@ pub struct SourceInfo {
     pub exif: Option<Vec<u8>>,
     /// The EXIF orientation that was applied (1 = none).
     pub orientation: u16,
+    /// How the values relate to light.
+    pub color: SourceColor,
+    /// Camera and exposure facts (RAW files).
+    pub camera: Option<RawMetadata>,
 }
 
 /// Reads and decodes an image file.
@@ -44,11 +67,28 @@ pub struct SourceInfo {
 ///
 /// [`IoError::Read`] if the file cannot be read, otherwise as [`decode`].
 pub fn read(path: &Path) -> Result<Decoded, IoError> {
+    read_with(path, DecodeOptions::default())
+}
+
+/// Reads and decodes an image file with options. Files with a RAW extension
+/// (see [`Format::is_raw_extension`]) are decoded with LibRaw.
+///
+/// # Errors
+///
+/// [`IoError::Read`] if the file cannot be read, otherwise as [`decode_with`].
+pub fn read_with(path: &Path, options: DecodeOptions) -> Result<Decoded, IoError> {
     let bytes = std::fs::read(path).map_err(|source| IoError::Read {
         path: path.to_path_buf(),
         source,
     })?;
-    decode(&bytes)
+    let is_raw = path
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(Format::is_raw_extension);
+    if is_raw {
+        return raw::decode(&bytes, options.raw);
+    }
+    decode_with(&bytes, options)
 }
 
 /// Decodes an image from memory.
@@ -58,9 +98,22 @@ pub fn read(path: &Path) -> Result<Decoded, IoError> {
 /// [`IoError::UnknownFormat`], or the format's decode, unsupported or
 /// too-large error.
 pub fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
+    decode_with(bytes, DecodeOptions::default())
+}
+
+/// Decodes an image from memory with options. DNG files are recognized by
+/// their content; other RAW formats need [`read_with`] (their extension).
+///
+/// # Errors
+///
+/// As [`decode`].
+pub fn decode_with(bytes: &[u8], options: DecodeOptions) -> Result<Decoded, IoError> {
     let format = Format::detect(bytes).ok_or(IoError::UnknownFormat)?;
+    if format == Format::Tiff && tiff_codec::is_dng(bytes) {
+        return raw::decode(bytes, options.raw);
+    }
     let mut decoded = guarded(format, || match format {
-        Format::Tiff => tiff_codec::decode(bytes),
+        Format::Tiff | Format::Raw => tiff_codec::decode(bytes),
         Format::Jpeg => jpeg::decode(bytes),
         Format::Png => png_codec::decode(bytes),
         Format::WebP => webp::decode(bytes),

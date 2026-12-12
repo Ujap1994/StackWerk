@@ -26,6 +26,8 @@ You need:
 
 - [Node.js](https://nodejs.org/) 24 (with npm 11),
 - [Rust](https://rustup.rs/) (the version is pinned in `rust-toolchain.toml`),
+- a C++ compiler (LibRaw is built from the `third_party/libraw` submodule;
+  clone with `--recursive` or run `git submodule update --init`),
 - for coverage reports: `cargo install cargo-llvm-cov` and a nightly toolchain
   (`rustup toolchain install nightly --component llvm-tools-preview`).
 

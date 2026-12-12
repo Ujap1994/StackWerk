@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PNG (8/16-bit, palette) and WebP (lossy and lossless). Pictures are turned
   upright according to their EXIF orientation; embedded ICC profiles and EXIF
   data are kept. Damaged or hostile files produce an error, never a crash.
+- RAW and DNG decoding with LibRaw (bundled, used under CDDL-1.0): neutral
+  settings (camera white balance and color matrix, no automatic brightness, no
+  tone curve), linear 16-bit output in Rec. 2020, a choice of demosaicing
+  methods and a fast half-size mode for previews. Camera, lens and exposure
+  data are read with the image.
 
 ## [0.1.0] - 2026-12-12
 

@@ -16,7 +16,8 @@ pre-commit:
       run: npx markdownlint-cli2 {staged_files}
     rustfmt:
       glob: '*.rs'
-      run: cargo fmt --all --check
+      # Cargo may not be on the PATH of Git GUIs and editors.
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --all --check
     personal-data:
       run: node scripts/check-personal-data.mjs --staged
 

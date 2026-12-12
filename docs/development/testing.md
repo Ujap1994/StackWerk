@@ -12,6 +12,12 @@ Every change must keep all gates green. Thresholds only ever get stricter.
 | Script and tooling tests                               | `node:test`                    | `scripts/lib/*.test.mjs`, `tools/**/*.test.mjs` |
 | End-to-end tests of the built app                      | Playwright for Electron        | `apps/desktop/e2e`                              |
 
+Test images are self-made: small TIFF, PNG, JPEG and WebP files are written
+by the tests themselves (including hand-built tiled TIFFs), and RAW decoding
+is tested with synthetic DNG files (an RGGB mosaic with a known color matrix).
+No photographs of people or private scenes are used. The decoders also run
+on thousands of randomly corrupted files and must never panic.
+
 The main process is tested against a fake `electron` module
 (`apps/desktop/test/electron-mock.ts`), so every branch of the window, menu,
 security and engine-manager code runs in plain Node.js. The end-to-end tests

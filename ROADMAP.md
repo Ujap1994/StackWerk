@@ -329,7 +329,7 @@ depends on.
       manager, memory-mapped scratch spill for large stacks.
 - [x] Decoders: TIFF (8/16/32-bit float; none, LZW, Deflate, PackBits; strips
       and tiles; BigTIFF), JPEG (with EXIF orientation), PNG (8/16-bit), WebP.
-- [ ] RAW via LibRaw behind an own FFI wrapper: neutral settings (camera white
+- [x] RAW via LibRaw behind an own FFI wrapper: neutral settings (camera white
       balance, no auto brightness, linear 16-bit), selectable demosaic quality;
       DNG input.
 - [ ] Encoders: TIFF 16-bit and 32-bit float (Deflate, LZW, none), JPEG

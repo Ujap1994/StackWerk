@@ -3,7 +3,7 @@ use std::io::Cursor;
 use image_webp::WebPDecoder;
 
 use crate::decode::{check_size, from_samples, unorm8};
-use crate::{Decoded, Format, IoError, SourceInfo, orientation};
+use crate::{Decoded, Format, IoError, SourceColor, SourceInfo, orientation};
 
 const FORMAT: Format = Format::WebP;
 
@@ -36,6 +36,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, IoError> {
             icc_profile,
             exif,
             orientation,
+            color: SourceColor::Encoded,
+            camera: None,
         },
     })
 }

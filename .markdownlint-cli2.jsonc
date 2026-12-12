@@ -25,6 +25,7 @@
   "globs": ["**/*.md"],
   "ignores": [
     "CLAUDE.local.md",
+    "third_party/**",
     "THIRD_PARTY_NOTICES.md",
     "**/node_modules/**",
     "**/target/**",

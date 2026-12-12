@@ -38,6 +38,39 @@ impl TiffEntry {
         }
     }
 
+    pub(crate) fn bytes(tag: u16, values: &[u8]) -> Self {
+        Self {
+            tag,
+            kind: 1,
+            count: values.len() as u32,
+            bytes: values.to_vec(),
+        }
+    }
+
+    pub(crate) fn rational(tag: u16, values: &[(u32, u32)]) -> Self {
+        Self {
+            tag,
+            kind: 5,
+            count: values.len() as u32,
+            bytes: values
+                .iter()
+                .flat_map(|(n, d)| [n.to_le_bytes(), d.to_le_bytes()].concat())
+                .collect(),
+        }
+    }
+
+    pub(crate) fn srational(tag: u16, values: &[(i32, i32)]) -> Self {
+        Self {
+            tag,
+            kind: 10,
+            count: values.len() as u32,
+            bytes: values
+                .iter()
+                .flat_map(|(n, d)| [n.to_le_bytes(), d.to_le_bytes()].concat())
+                .collect(),
+        }
+    }
+
     pub(crate) fn ascii(tag: u16, text: &str) -> Self {
         let mut bytes = text.as_bytes().to_vec();
         bytes.push(0);
@@ -168,6 +201,55 @@ pub(crate) fn tiled_tiff(width: u32, height: u32, tile: u32) -> Vec<u8> {
             TiffEntry::long(323, &[tile]),
             TiffEntry::long(324, offsets),
             TiffEntry::long(325, &sizes),
+        ]
+    })
+}
+
+/// A minimal DNG: RGGB mosaic of 16-bit samples from `sample(x, y)`, neutral
+/// white balance, sRGB-based color matrix.
+pub(crate) fn synthetic_dng(width: u32, height: u32, sample: impl Fn(u32, u32) -> u16) -> Vec<u8> {
+    let mut pixels = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            pixels.extend_from_slice(&sample(x, y).to_le_bytes());
+        }
+    }
+    let size = pixels.len() as u32;
+    let matrix = [
+        (32406, 10000),
+        (-15372, 10000),
+        (-4986, 10000),
+        (-9689, 10000),
+        (18758, 10000),
+        (415, 10000),
+        (557, 10000),
+        (-2040, 10000),
+        (10570, 10000),
+    ];
+    tiff_file(&[pixels], |offsets| {
+        vec![
+            TiffEntry::long(254, &[0]),
+            TiffEntry::long(256, &[width]),
+            TiffEntry::long(257, &[height]),
+            TiffEntry::short(258, &[16]),
+            TiffEntry::short(259, &[1]),
+            TiffEntry::short(262, &[32803]),
+            TiffEntry::ascii(271, "StackWerk"),
+            TiffEntry::ascii(272, "Synthetic Sensor"),
+            TiffEntry::long(273, offsets),
+            TiffEntry::short(277, &[1]),
+            TiffEntry::long(278, &[height]),
+            TiffEntry::long(279, &[size]),
+            TiffEntry::short(284, &[1]),
+            TiffEntry::short(33421, &[2, 2]),
+            TiffEntry::bytes(33422, &[0, 1, 1, 2]),
+            TiffEntry::bytes(50706, &[1, 4, 0, 0]),
+            TiffEntry::bytes(50707, &[1, 1, 0, 0]),
+            TiffEntry::ascii(50708, "StackWerk Synthetic Sensor"),
+            TiffEntry::long(50717, &[65535]),
+            TiffEntry::srational(50721, &matrix),
+            TiffEntry::rational(50728, &[(1, 1), (1, 1), (1, 1)]),
+            TiffEntry::short(50778, &[21]),
         ]
     })
 }

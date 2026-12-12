@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 stackwerk-core.workspace = true
+stackwerk-libraw.workspace = true
 tiff = "0.11"
 png = "0.18"
 zune-jpeg = "0.4"
