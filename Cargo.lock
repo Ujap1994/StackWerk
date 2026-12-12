@@ -927,7 +927,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "stackwerk-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "serde_json",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-color"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lcms2",
  "stackwerk-core",
@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "memmap2",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "half",
  "image",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-lab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "stackwerk-color",
@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-libraw"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cc",
  "thiserror",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "stackwerk-node"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "napi",
  "napi-build",

@@ -1,7 +1,7 @@
 # StackWerk Roadmap
 
-**Status:** M0 done, v0.1.0 released (2026-12-12). Next: **M1 – Image core,
-I/O, color and quality lab** (target release v0.2.0).
+**Status:** M1 done, v0.2.0 released (2026-12-12). Next: **M2 – Alignment**
+(target release v0.3.0).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -263,8 +263,8 @@ decision D2.
 | Milestone | Content                                      | Release               | Status      |
 | --------- | -------------------------------------------- | --------------------- | ----------- |
 | **M0**    | Foundation and delivery pipeline             | v0.1.0                | ✅ released |
-| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ⬜ next     |
-| **M2**    | Alignment                                    | v0.3.0                | ⬜          |
+| **M1**    | Image core, I/O, color and quality lab       | v0.2.0                | ✅ released |
+| **M2**    | Alignment                                    | v0.3.0                | ⬜ next     |
 | **M3**    | Fusion engines                               | v0.4.0                | ⬜          |
 | **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜          |
 | **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜          |
@@ -608,7 +608,8 @@ Goal: process many stacks without babysitting.
 
 ## 13. Roadmap changelog
 
-| Date       | Change                                                                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions.                            |
-| 2026-12-12 | M0 done: v0.1.0 released with all 31 assets (CI green on Windows, macOS and Linux, 100 % merged coverage, smoke tests of every package) and installed locally. Next: M1. |
+| Date       | Change                                                                                                                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions.                                                                                                                                               |
+| 2026-12-12 | M0 done: v0.1.0 released with all 31 assets (CI green on Windows, macOS and Linux, 100 % merged coverage, smoke tests of every package) and installed locally. Next: M1.                                                                                                                    |
+| 2026-12-12 | M1 done: image core, decoders and encoders (TIFF, JPEG, PNG, WebP, RAW/DNG via LibRaw), metadata, color management, quality lab, benchmarks with a 10 % gate, fuzzing (three findings fixed), CLI `info`/`convert`/`benchmark`; reference stack decode measured; v0.2.0 released. Next: M2. |

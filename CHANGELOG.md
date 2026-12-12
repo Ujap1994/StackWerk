@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - Engine image core: planar 32-bit float images, tiled processing with an
@@ -128,5 +130,6 @@ released for Windows, macOS and Linux on x64 and arm64.
   every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
   markdownlint, Prettier, rustfmt, actionlint).
 
-[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ujap1994/StackWerk/releases/tag/v0.1.0

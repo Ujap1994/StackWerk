@@ -25,10 +25,11 @@ StackWerk does one job and aims to do it very well:
 ## Current status
 
 ::: warning Early preview
-This is version 0.1, the foundation release. It installs and starts on every
-supported system, shows the bilingual interface and talks to the image engine,
-but it cannot stack images yet. Importing, aligning and fusing arrive in the
-next releases; see the [roadmap](https://github.com/Ujap1994/StackWerk/blob/main/ROADMAP.md).
+This is version 0.2. The desktop app does not stack images yet; alignment and
+fusion arrive in the next releases (see the
+[roadmap](https://github.com/Ujap1994/StackWerk/blob/main/ROADMAP.md)). The
+image engine can already read, color-manage and write every supported format,
+which the [command-line tool](../reference/cli) makes available.
 :::
 
 What works in this version:
@@ -38,7 +39,10 @@ What works in this version:
 - the pre-release notice on first start and in the About dialog;
 - English and German, switchable at any time without a restart;
 - the image engine, which runs in its own process and restarts automatically
-  if it ever crashes.
+  if it ever crashes;
+- reading TIFF, JPEG, PNG, WebP and camera RAW files and writing TIFF, PNG,
+  JPEG and linear DNG with color management and metadata, through
+  `stackwerk info` and `stackwerk convert`.
 
 ## Next steps
 

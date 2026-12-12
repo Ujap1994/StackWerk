@@ -41,6 +41,48 @@
         "ns": 176900979,
         "normalized": 51.13637727510814
       }
+    },
+    "linux-x64 AMD EPYC 7763 64-Core Processor": {
+      "calibration": {
+        "ns": 7224854,
+        "normalized": 1
+      },
+      "decode/tiff16-deflate-2mp": {
+        "ns": 62736189,
+        "normalized": 8.68338502065232
+      },
+      "decode/png16-2mp": {
+        "ns": 59342988,
+        "normalized": 8.21372833278015
+      },
+      "decode/jpeg-2mp": {
+        "ns": 20329386,
+        "normalized": 2.813812708187598
+      },
+      "decode/dng-linear-0.8mp": {
+        "ns": 16769641,
+        "normalized": 2.321104481834512
+      },
+      "encode/tiff16-deflate-2mp": {
+        "ns": 428644849,
+        "normalized": 59.329205683602744
+      },
+      "encode/jpeg95-2mp": {
+        "ns": 116464453,
+        "normalized": 16.11997322022009
+      },
+      "color/srgb-to-working-2mp": {
+        "ns": 377904530,
+        "normalized": 52.306182242575424
+      },
+      "lab/defocus-512x384": {
+        "ns": 91032326,
+        "normalized": 12.599884509776945
+      },
+      "lab/ssim-1mp": {
+        "ns": 428883632,
+        "normalized": 59.36225590164175
+      }
     }
   }
 }

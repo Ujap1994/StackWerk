@@ -21,12 +21,14 @@
 
 ## Status
 
-**Version 0.1 is the foundation release.** The app installs and starts on every
-supported system, shows the pre-release notice, switches between English and
-German and talks to its Rust image engine, which runs in a separate,
-crash-isolated process. It **cannot stack images yet**: importing, aligning and
-fusing arrive in the next releases. See the [roadmap](ROADMAP.md) for what is
-coming and when.
+**Version 0.2 adds the image core.** The engine reads TIFF, JPEG, PNG, WebP
+and camera RAW files (neutrally, through LibRaw), manages color in a linear
+wide-gamut working space and writes 16-bit or float TIFF, PNG, JPEG and linear
+DNG with metadata. The `stackwerk` command-line tool can already describe and
+convert images. The desktop app installs and starts on every supported system
+and talks to the engine in a crash-isolated process, but it **cannot stack
+images yet**: alignment and fusion arrive in the next releases. See the
+[roadmap](ROADMAP.md) for what is coming and when.
 
 ## What StackWerk will do
 
