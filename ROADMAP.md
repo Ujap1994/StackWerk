@@ -195,6 +195,11 @@ Measured in M2: aligning the reference stack with `stackwerk align` (report
 only, including its two decoding passes) takes **106 s** with a peak of
 2.4 GB; the alignment itself takes about 0.7 s per frame, and all 60 frames
 align directly to the reference without flags.
+Measured in M3: aligning and fusing the reference stack with `stackwerk stack`
+(CLI, sequential passes, CPU only) takes **242 s / 4.2 GB** (Weighted),
+**293 s / 5.5 GB** (Pyramid) and **319 s / 5.0 GB** (Depth Map, which reads
+the frames once more). Decoding alone is about half of it; both the time and
+the memory budget are M5 work (tiles, parallel decoding, GPU).
 
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
