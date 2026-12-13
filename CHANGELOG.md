@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+Alignment: StackWerk's engine now lines up the frames of a focus stack to a
+fraction of a pixel — frame order, shift, rotation, focus breathing,
+brightness differences and lateral chromatic aberration — and reports frames
+that look bumped or moved. The command-line tool gains `stackwerk align`. The
+desktop app cannot stack images yet; fusion arrives in 0.4.
+
 ### Added
 
 - Frame alignment engine (`stackwerk-align`): frame order by recorded focus
@@ -187,7 +195,8 @@ released for Windows, macOS and Linux on x64 and arm64.
   every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
   markdownlint, Prettier, rustfmt, actionlint).
 
-[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Ujap1994/StackWerk/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...v0.2.1
 [0.2.0]: https://github.com/Ujap1994/StackWerk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ujap1994/StackWerk/releases/tag/v0.1.0
