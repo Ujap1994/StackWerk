@@ -6,6 +6,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod cache;
 pub mod demo;
 pub mod export;
 pub mod import;
@@ -16,6 +17,7 @@ pub mod observer;
 pub mod proxy;
 pub mod stack;
 
+pub use cache::FrameCache;
 pub use demo::write_demo_stack;
 pub use export::{ExportRequest, export, export_depth, preview};
 pub use import::{FrameInfo, expand, import, is_supported};

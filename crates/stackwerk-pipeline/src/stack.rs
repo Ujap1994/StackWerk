@@ -1,7 +1,7 @@
 //! Alignment and fusion of a whole stack.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 use stackwerk_align::FrameSummary;
@@ -13,6 +13,7 @@ use stackwerk_core::{Image, Rect};
 use stackwerk_fuse::{DepthMapFusion, Method, PyramidFusion, Settings, WeightedFusion};
 use stackwerk_io::{DecodeOptions, Format, RawOptions, SourceInfo, subject_distance};
 
+use crate::cache::{FrameCache, load_cached};
 use crate::load::load;
 use crate::memory::{self, DEFAULT_MEMORY_BUDGET};
 use crate::observer::{Observer, Stage, check};
@@ -159,6 +160,8 @@ pub struct StackRequest {
     /// The alignment of these frames from an earlier stack with the same
     /// alignment options: ordering and aligning are skipped.
     pub known_alignment: Option<StackAlignment>,
+    /// A disk cache for frames that are read more than once.
+    pub cache: Option<Arc<FrameCache>>,
 }
 
 /// A stacked result in the working space.
@@ -312,20 +315,21 @@ fn outwards(position: usize, count: usize) -> Vec<usize> {
 /// in that order; stops at the first error or when the observer cancels.
 /// `decoders` background threads decode ahead and take turns, each holding
 /// at most one finished frame; without decoders, decoding and work alternate.
+/// Frames come through the request's cache, if it has one.
 fn each_frame(
-    inputs: &[PathBuf],
+    request: &StackRequest,
     order: &FrameOrder,
     positions: &[usize],
-    decode: DecodeOptions,
     decoders: usize,
     observer: &dyn Observer,
     mut work: impl FnMut(usize, Image, SourceInfo) -> Result<()>,
 ) -> Result<()> {
-    let path = |position: usize| &inputs[order.order[position]];
+    let (decode, cache) = (request.decode, request.cache.as_deref());
+    let path = |position: usize| request.inputs[order.order[position]].as_path();
     if decoders == 0 {
         for &position in positions {
             check(observer)?;
-            let (image, info) = load(path(position), decode)?;
+            let (image, info) = load_cached(path(position), decode, cache)?;
             work(position, image, info)?;
         }
         return Ok(());
@@ -337,7 +341,7 @@ fn each_frame(
                 let (sender, receiver) = std::sync::mpsc::sync_channel(0);
                 scope.spawn(move || {
                     for &position in positions.iter().skip(first).step_by(decoders) {
-                        let loaded = load(path(position), decode)
+                        let loaded = load_cached(path(position), decode, cache)
                             .map(|(image, info)| (position, image, info));
                         let failed = loaded.is_err();
                         // A dropped receiver (cancellation, error) ends the thread.
@@ -375,10 +379,9 @@ fn compose_pass(
     let count = sequence.len();
     let mut composed = 0;
     each_frame(
-        &request.inputs,
+        request,
         &alignment.order,
         sequence,
-        request.decode,
         decoders,
         observer,
         |at, image, _| {
@@ -455,10 +458,9 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
     let mut proxies: Option<Proxies> = None;
     let mut done = 0;
     each_frame(
-        &request.inputs,
+        request,
         &order,
         &sequence,
-        request.decode,
         decoders,
         observer,
         |at, image, info| {

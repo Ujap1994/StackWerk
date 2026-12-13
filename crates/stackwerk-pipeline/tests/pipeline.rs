@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use stackwerk_align::{AlignOptions, Interpolation, OrderMode};
 use stackwerk_color::{ColorSpace, OutputProfile};
@@ -15,8 +15,8 @@ use stackwerk_io::{
 };
 use stackwerk_lab::{SceneKind, StackConfig, generate, render};
 use stackwerk_pipeline::{
-    DEFAULT_MEMORY_BUDGET, ExportRequest, Observer, PipelineError, Silent, StackRequest, Stage,
-    align, expand, export, export_depth, import, is_supported, preview, stack,
+    DEFAULT_MEMORY_BUDGET, ExportRequest, FrameCache, Observer, PipelineError, Silent,
+    StackRequest, Stage, align, expand, export, export_depth, import, is_supported, preview, stack,
 };
 
 const TIFF: OutputFormat = OutputFormat::Tiff {
@@ -60,6 +60,7 @@ fn request(inputs: Vec<PathBuf>, method: Method, depth_map: bool) -> StackReques
         memory_budget: DEFAULT_MEMORY_BUDGET,
         proxies: false,
         known_alignment: None,
+        cache: None,
     }
 }
 
@@ -264,6 +265,33 @@ fn proxies_preview_every_method_and_alignments_carry_over() {
         .map(|e| e.0)
         .collect();
     assert!(!stages.contains(&Stage::Order));
+}
+
+#[test]
+fn a_frame_cache_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let plain = stack(&request(files.clone(), Method::DepthMap, false), &Silent).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let cache = Arc::new(FrameCache::new(scratch.path(), 1 << 30));
+    let cached = stack(
+        &StackRequest {
+            cache: Some(Arc::clone(&cache)),
+            ..request(files, Method::DepthMap, false)
+        },
+        &Silent,
+    )
+    .unwrap();
+    assert_eq!(cached.image, plain.image);
+    // Every frame was stored for the second pass.
+    let stored: usize = std::fs::read_dir(scratch.path())
+        .unwrap()
+        .flatten()
+        .map(|entry| std::fs::read_dir(entry.path()).unwrap().count())
+        .sum();
+    assert_eq!(stored, 3);
+    drop(cache);
+    assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
 }
 
 /// Deletes a frame once the frames are in order.

@@ -21,6 +21,7 @@ use stackwerk_fuse::{Method, Preset, Settings};
 use stackwerk_io::{DecodeOptions, OutputFormat, SampleDepth, Subsampling, TiffCompression};
 
 use crate::PipelineError;
+use crate::cache::FrameCache;
 use crate::demo::write_demo_stack;
 use crate::export::{ExportRequest, export, export_depth, preview};
 use crate::import::import;
@@ -131,7 +132,12 @@ struct Rendered {
     result: Option<StackResult>,
 }
 
-type Current = Mutex<Rendered>;
+/// What the engine keeps between jobs: the last stack and a disk cache of
+/// its frames.
+struct Current {
+    rendered: Mutex<Rendered>,
+    cache: Arc<FrameCache>,
+}
 
 /// Whether two requests stack the same frames the same way (so alignment
 /// and proxies carry over).
@@ -141,11 +147,23 @@ fn same_frames(a: &StackRequest, b: &StackRequest) -> bool {
 }
 
 /// The running and finished jobs, and the last rendered result.
-#[derive(Default)]
 pub struct Jobs {
     running: Mutex<HashMap<u32, Arc<Job>>>,
     next: AtomicU32,
     current: Arc<Current>,
+}
+
+impl Default for Jobs {
+    fn default() -> Self {
+        Self {
+            running: Mutex::default(),
+            next: AtomicU32::default(),
+            current: Arc::new(Current {
+                rendered: Mutex::default(),
+                cache: Arc::new(FrameCache::new(&std::env::temp_dir(), 0)),
+            }),
+        }
+    }
 }
 
 impl Jobs {
@@ -363,11 +381,15 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
             .unwrap_or(DEFAULT_MEMORY_BUDGET),
         proxies: true,
         known_alignment: None,
+        cache: Some(Arc::clone(&current.cache)),
     };
     {
         // The last result is replaced: its memory is freed now. The same
         // frames keep their alignment and proxies.
-        let mut rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut rendered = current
+            .rendered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         rendered.result = None;
         if rendered
             .request
@@ -378,7 +400,11 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
             request.proxies = false;
         } else {
             *rendered = Rendered::default();
+            current.cache.clear();
         }
+        current
+            .cache
+            .set_limit(FrameCache::limit_for(&request.inputs));
     }
     let mut result = stack(&request, job)?;
     let value = json!({
@@ -388,7 +414,10 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
         "preview": jpeg_url(&preview(&result.image, size(params, "previewSize", 2048))?),
         "frames": frame_report(&result.alignment),
     });
-    let mut rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut rendered = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some(proxies) = result.proxies.take() {
         rendered.proxies = Some(Arc::new(proxies));
     }
@@ -403,6 +432,7 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
 fn preview_settings(params: &Value, current: &Current) -> Result<Value, Failure> {
     let settings = settings(params)?;
     let proxies = current
+        .rendered
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .proxies
@@ -479,7 +509,10 @@ fn export_result(params: &Value, current: &Current) -> Result<Value, Failure> {
         strip_personal: params["stripPersonal"].as_bool().unwrap_or(false),
         path,
     };
-    let rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    let rendered = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let result = rendered.result.as_ref().ok_or_else(no_result)?;
     export(result, &request)?;
     let depth_path = params["depthMapPath"].as_str().map(PathBuf::from);
@@ -512,7 +545,10 @@ fn demo(params: &Value) -> Result<Value, Failure> {
 }
 
 fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
-    let rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    let rendered = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let result = rendered.result.as_ref().ok_or_else(no_result)?;
     let (w, h) = (result.image.width(), result.image.height());
     let coordinate = |key: &str, limit: usize| {

@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   all) and fuses them with the new setting (0.5–0.9 s on the 60-frame
   reference stack), then renders the setting at full resolution. A new
   render of the same frames reuses their alignment.
+- A disk cache of decoded frames in the desktop app: a new render of another
+  setting reads the frames from it instead of decoding them again (83 s
+  instead of 106 s for the reference stack with the Pyramid method). It is
+  lossless, holds at most twice the size of the input files and is removed
+  automatically.
 - Developer guide on profiling and performance; fusion benchmarks in the
   performance gate.
 

@@ -154,6 +154,10 @@ pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError>
         memory_budget: args.memory,
         proxies: false,
         known_alignment: None,
+        // Measured: the Depth Map method's second pass is not faster from a
+        // disk cache (decoding runs ahead in the background), and writing it
+        // costs time and memory.
+        cache: None,
     };
     let result = stack(&request, &Silent)?;
     out.write_all(summary(&result.alignment, &args.inputs).as_bytes())?;

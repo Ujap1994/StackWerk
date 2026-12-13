@@ -58,6 +58,29 @@ A 33-megapixel frame with the Pyramid method needs about 3.8 GB without
 any frame decoded ahead; much larger frames need more than the default
 budget, and the pipeline then runs with the least memory it can.
 
+## The frame cache
+
+In the desktop app, frames that are read again — when a new setting is
+rendered from the same frames — come from a cache on disk instead of being
+decoded again (`crates/stackwerk-pipeline/src/cache.rs`). It stores frames
+without loss: as 16-bit integers when every value is one (RAW files decode to
+such values), otherwise as 32-bit floats, together with their metadata. It
+holds at most twice the size of the input files (the scratch budget in
+`ROADMAP.md` §6) and stores frames until that is reached; the others are
+decoded again. Its directory in the system's temporary folder is removed when
+the frames change or the app ends, and directories left behind by a crash are
+removed when StackWerk starts the next time.
+
+On the reference stack, the first render takes about 9 s longer with the
+cache (114 s instead of 105 s for the Weighted method), and every new render
+of another setting is faster: 83 s instead of 106 s for the Pyramid method
+(144 s without the alignment it reuses). The results are identical.
+
+The command-line tool does not use it: on the reference machine the Depth
+Map method's second pass was not faster with it (154 s instead of 149 s for
+the reference stack), because decoding already runs ahead in the background
+and writing the cache costs time.
+
 ### Measuring memory
 
 - **macOS:** `/usr/bin/time -l stackwerk stack …` prints the _maximum
