@@ -71,6 +71,15 @@ jobs:
           key: bench
       - name: Benchmarks against benchmarks/baseline.json (10 % limit, normalized)
         run: node scripts/bench.mjs --check
+      - name: End-to-end stacking of the demo stack (timings for ROADMAP §6)
+        run: |
+          cargo build --release -p stackwerk-cli
+          stackwerk=target/release/stackwerk
+          "$stackwerk" demo "$RUNNER_TEMP/demo" --frames 24 --width 2400 --height 1600
+          for method in weighted pyramid depthmap; do
+            /usr/bin/time -f "$method: %e s, peak %M KB" "$stackwerk" stack \
+              "$RUNNER_TEMP"/demo/*.tif --method "$method" -o "$RUNNER_TEMP/$method.tif" > /dev/null
+          done 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
