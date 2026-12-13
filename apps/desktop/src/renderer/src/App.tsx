@@ -12,6 +12,7 @@ import { StatusBar } from './components/StatusBar';
 import { Welcome } from './components/Welcome';
 import type { EngineClient } from './engine-client';
 import { useEngine } from './use-engine';
+import { Workspace } from './workspace/Workspace';
 
 type DialogName = MenuAction | null;
 
@@ -62,11 +63,19 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
           setDialog('about');
         }}
       />
-      <Welcome
-        engine={engine}
-        onRoadmap={() => {
-          api.app.openExternal(LINKS.roadmap);
-        }}
+      <Workspace
+        api={api}
+        client={client}
+        welcome={(actions) => (
+          <Welcome
+            engine={engine}
+            onRoadmap={() => {
+              api.app.openExternal(LINKS.roadmap);
+            }}
+          >
+            {actions}
+          </Welcome>
+        )}
       />
       <StatusBar state={engine.state} version={appInfo?.version ?? ''} />
       <AboutDialog

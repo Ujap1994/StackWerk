@@ -1,6 +1,7 @@
 # Getting started
 
-This page walks through everything you see when you start StackWerk 0.1.
+This page walks through everything you see when you start StackWerk. How to
+stack your photos is described in [Stacking a focus stack](./stacking).
 
 ## First start: the pre-release notice
 
@@ -23,10 +24,10 @@ From top to bottom:
 
 - **Header.** The StackWerk icon and name. On the right, the gear button
   opens the [settings](./settings) and the _i_ button opens the About dialog.
-- **Welcome.** The five steps of focus stacking that StackWerk will cover:
-  import, align, fuse, retouch and export. In this early preview they describe
-  what is coming; the first working steps arrive with version 0.5.
-- **Early preview.** A short note about the current state, with a link to the
+- **Welcome.** The steps of focus stacking that StackWerk covers, and the
+  buttons to **open files** or **open a folder** — the start of
+  [stacking a focus stack](./stacking). You can also drop files on the window.
+- **Pre-release.** A short note about the current state, with a link to the
   roadmap on GitHub (it opens in your web browser).
 - **Image engine.** Live information from the image engine (see below).
 - **Status bar.** The engine state on the left (a green dot means _ready_),

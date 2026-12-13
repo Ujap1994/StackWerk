@@ -518,3 +518,314 @@ button {
 .segmented__option input:focus-visible + span {
   outline: 2px solid var(--focus);
 }
+
+/* Workspace ---------------------------------------------------------- */
+
+.workspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workspace__grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+.panel__header,
+.panel__footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.panel__meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.filmstrip,
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.filmstrip {
+  border-right: 1px solid var(--border);
+}
+
+.inspector {
+  border-left: 1px solid var(--border);
+}
+
+.filmstrip__list {
+  flex: 1;
+  margin: 0;
+  padding: 0 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.filmstrip__item {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  border-radius: var(--radius-small);
+}
+
+.filmstrip__item--selected {
+  background: var(--accent-soft);
+}
+
+.filmstrip__item--excluded {
+  opacity: 0.5;
+}
+
+.filmstrip__thumb {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.filmstrip__thumb img {
+  display: block;
+  width: 72px;
+  height: 48px;
+  object-fit: cover;
+}
+
+.filmstrip__index {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.filmstrip__name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.filmstrip__label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.filmstrip__move {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-2);
+}
+
+.viewer__toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.viewer__caption {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer__zoom {
+  min-width: 4em;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.viewer__canvas {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.viewer__image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+.viewer__hint {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.inspector__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 14px 14px;
+  overflow-y: auto;
+}
+
+.inspector__hint {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.control__label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.control select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 0.9rem;
+}
+
+.choice__help {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.progress progress {
+  width: 100%;
+}
+
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0 24px;
+}
+
+.import__title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.import__text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.import__buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+}
+
+.banner--error {
+  background: var(--accent-soft);
+  color: var(--error);
+}
+
+.banner--ok {
+  background: var(--surface-2);
+  color: var(--ok);
+}
+
+.dropzone {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 70%);
+  color: var(--accent);
+  font-size: 1.2rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 360px;
+}

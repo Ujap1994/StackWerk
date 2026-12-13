@@ -33,3 +33,26 @@ if (typeof HTMLDialogElement !== 'undefined' && !('showModal' in HTMLDialogEleme
     },
   });
 }
+
+/** jsdom has no ResizeObserver: report a fixed size once observed. */
+class FakeResizeObserver {
+  constructor(
+    private readonly callback: (
+      entries: { contentRect: { width: number; height: number } }[],
+    ) => void,
+  ) {}
+
+  observe(): void {
+    this.callback([{ contentRect: { width: 800, height: 600 } }]);
+  }
+
+  disconnect(): void {
+    // Nothing to release.
+  }
+
+  unobserve(): void {
+    // Nothing to release.
+  }
+}
+
+Object.assign(globalThis, { ResizeObserver: FakeResizeObserver });

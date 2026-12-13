@@ -1,8 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+
+import { findAddon } from '../src/engine-host/addon';
+import type { NativeJobs } from '../src/engine-host/jobs';
 
 export const APP_DIR = resolve(import.meta.dirname, '..');
 
@@ -127,4 +131,61 @@ export function removeTemp(path: string): void {
   } catch {
     // Left for the operating system to clean up.
   }
+}
+
+/**
+ * Writes the synthetic demo stack with the native engine (loaded in the test
+ * process) and returns the frame paths.
+ */
+export async function createDemoStack(
+  directory: string,
+  frames = 5,
+  width = 480,
+  height = 320,
+): Promise<string[]> {
+  const file = findAddon(join(APP_DIR, 'native'));
+  if (file === undefined) {
+    throw new Error('build the native engine first (npm run build:native)');
+  }
+  const addon = createRequire(import.meta.url)(file) as NativeJobs;
+  const id = addon.jobStart(
+    JSON.stringify({ method: 'demo.create', params: { directory, frames, width, height } }),
+  );
+  for (;;) {
+    const reply = JSON.parse(addon.jobPoll(id)) as {
+      events: { type: string; result?: { paths: string[] }; error?: { message: string } }[];
+      done: boolean;
+    };
+    const last = reply.events.at(-1);
+    if (reply.done) {
+      if (last?.result === undefined) {
+        throw new Error(`demo stack failed: ${last?.error?.message ?? 'unknown'}`);
+      }
+      return last.result.paths;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** Makes the next open dialog return `paths` and the next save dialog `file`. */
+export async function stubDialogs(
+  app: ElectronApplication,
+  paths: string[],
+  file = '',
+): Promise<void> {
+  await app.evaluate(
+    ({ dialog }, values) => {
+      dialog.showOpenDialog = () =>
+        Promise.resolve({
+          canceled: false,
+          filePaths: values.paths,
+        });
+      dialog.showSaveDialog = () =>
+        Promise.resolve({
+          canceled: values.file === '',
+          filePath: values.file,
+        });
+    },
+    { paths, file },
+  );
 }

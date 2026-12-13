@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stacking in the app.** Open image files or a folder (or drop them on the
+  window), check the frames in the filmstrip (thumbnails, include or leave
+  out, reorder), choose a preset or method, render with live progress and
+  cancel at any time, inspect the result in the viewer (fit, 100 %, zoom with
+  the mouse wheel, pan; full-resolution detail of the visible area) and export
+  it as TIFF, PNG, JPEG or DNG with bit depth, color space, optional removal
+  of personal metadata and the depth map.
+- Frames worth a second look (bumped camera, moving subject, imprecise
+  alignment) are listed after rendering.
+- Clear messages in English and German when something goes wrong; problems
+  are written to a log file in the system's log folder.
+- The image engine runs long jobs (import, render, export) on worker threads
+  with progress reports and cancellation.
+- `stackwerk demo` writes the synthetic demo stack (no photographs) to try
+  StackWerk; the documentation's screenshots and the end-to-end tests use it.
+- New guide page "Stacking a focus stack" with screenshots.
+
 - Processing pipeline (`stackwerk-pipeline`) shared by the app and the
   command-line tool: import with thumbnails (folders expand to their image
   files), alignment, fusion, previews and export, with progress reports and

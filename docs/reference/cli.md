@@ -253,6 +253,15 @@ found the sharpest frame most reliably on the synthetic test scenes; the
 measure ignores the noise level of each frame and clipped highlights, so
 blurred frames do not contribute their noise.
 
+### `stackwerk demo <DIRECTORY>`
+
+Writes the synthetic demo stack: frames of a procedural scene (thin hairs in
+front of a textured background) with realistic defocus, focus breathing,
+small shifts, brightness flicker and sensor noise, as 16-bit TIFF files named
+`StackWerk Demo 01.tif`, … It contains no photograph and is meant for trying
+StackWerk and for tests. Options: `--frames` (default 12), `--width` (1600)
+and `--height` (1000).
+
 ### `stackwerk benchmark decode <PATHS>...`
 
 Decodes every image in the given folders or files and reports the time and

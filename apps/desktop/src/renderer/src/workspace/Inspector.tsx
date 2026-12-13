@@ -1,0 +1,129 @@
+import type { Dispatch, ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  fraction,
+  METHODS,
+  PRESETS,
+  type Action,
+  type FusionChoice,
+  type Progress,
+  type RenderResult,
+} from './model';
+
+export function Inspector({
+  fusion,
+  rendering,
+  result,
+  canRender,
+  dispatch,
+  onRender,
+  onCancel,
+  onExport,
+}: {
+  fusion: FusionChoice;
+  rendering: Progress | null;
+  result: RenderResult | null;
+  canRender: boolean;
+  dispatch: Dispatch<Action>;
+  onRender: () => void;
+  onCancel: () => void;
+  onExport: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const busy = rendering !== null;
+  return (
+    <aside className="inspector" data-testid="inspector" aria-label={t('inspector.title')}>
+      <div className="panel__header">
+        <h2 className="panel__title">{t('inspector.title')}</h2>
+      </div>
+      <div className="inspector__body">
+        <label className="control">
+          <span className="control__label">{t('inspector.subject')}</span>
+          <select
+            data-testid="preset"
+            value={fusion.preset ?? 'custom'}
+            disabled={busy}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value !== 'custom') {
+                dispatch({ type: 'preset', preset: value as (typeof PRESETS)[number] });
+              }
+            }}
+          >
+            {PRESETS.map((preset) => (
+              <option key={preset} value={preset}>
+                {t(`inspector.presets.${preset}`)}
+              </option>
+            ))}
+            <option value="custom" disabled>
+              {t('inspector.custom')}
+            </option>
+          </select>
+        </label>
+        <fieldset className="control" disabled={busy}>
+          <legend className="control__label">{t('inspector.method')}</legend>
+          {METHODS.map((method) => (
+            <label key={method} className="choice">
+              <input
+                type="radio"
+                name="method"
+                value={method}
+                checked={fusion.method === method}
+                onChange={() => {
+                  dispatch({ type: 'method', method });
+                }}
+              />
+              <span>
+                <strong>{t(`inspector.methods.${method}`)}</strong>
+                <span className="choice__help">{t(`inspector.help.${method}`)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {rendering === null ? (
+          <button
+            type="button"
+            className="button button--primary"
+            data-testid="render"
+            disabled={!canRender}
+            onClick={onRender}
+          >
+            {t('inspector.render')}
+          </button>
+        ) : (
+          <div className="progress" data-testid="render-progress">
+            <progress max={1} value={fraction(rendering)} />
+            <span>
+              {t('inspector.progress', {
+                stage: t(`inspector.stages.${rendering.stage}`),
+                done: rendering.done,
+                total: rendering.total,
+              })}
+            </span>
+            <button type="button" className="button" data-testid="cancel" onClick={onCancel}>
+              {t('inspector.cancel')}
+            </button>
+          </div>
+        )}
+        {!canRender && !busy ? (
+          <p className="inspector__hint">{t('inspector.needFrames')}</p>
+        ) : null}
+        {result !== null && result.flagged.length > 0 ? (
+          <p className="inspector__hint" data-testid="flagged">
+            {t('inspector.flagged', { names: result.flagged.join(', ') })}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="button"
+          data-testid="export"
+          disabled={result === null || busy}
+          onClick={onExport}
+        >
+          {t('inspector.export')}
+        </button>
+      </div>
+    </aside>
+  );
+}

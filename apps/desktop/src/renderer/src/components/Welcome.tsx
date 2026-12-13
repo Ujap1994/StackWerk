@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { EngineView } from '../use-engine';
@@ -10,9 +10,11 @@ const STEPS: readonly IconName[] = ['import', 'align', 'fuse', 'retouch', 'expor
 export function Welcome({
   engine,
   onRoadmap,
+  children,
 }: {
   engine: EngineView;
   onRoadmap: () => void;
+  children?: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
   return (
@@ -20,6 +22,7 @@ export function Welcome({
       <img className="welcome__logo" src="./favicon.svg" alt="" width={88} height={88} />
       <h1 className="welcome__title">{t('welcome.title')}</h1>
       <p className="welcome__subtitle">{t('welcome.subtitle')}</p>
+      {children}
       <ol className="steps">
         {STEPS.map((step) => (
           <li key={step} className="steps__item">

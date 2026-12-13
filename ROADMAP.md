@@ -442,19 +442,20 @@ Goal: three complementary, high-quality methods with defaults that work.
 
 Goal: the maintainer stacks real photos in the installed app.
 
-- [ ] Open by dialog or drag and drop (files or a folder), import progress,
+- [x] Open by dialog or drag and drop (files or a folder), import progress,
       thumbnails.
-- [ ] Filmstrip with order and include/exclude per frame.
-- [ ] Viewer: fit, 100 %, zoom, pan (WebGL2 tiles).
-- [ ] Inspector: method, parameters, presets; Render with progress and Cancel.
-- [ ] Export dialog: format, bit depth, color profile, file name, location
+- [x] Filmstrip with order and include/exclude per frame.
+- [x] Viewer: fit, 100 %, zoom, pan, full-resolution tiles of the visible area
+      (rendered as images; a WebGL2 tile renderer follows with M5/M6).
+- [x] Inspector: method, parameters, presets; Render with progress and Cancel.
+- [x] Export dialog: format, bit depth, color profile, file name, location
       (default: next to the source files).
-- [ ] Engine host: job queue, cancellation, crash isolation with a friendly
+- [x] Engine host: job queue, cancellation, crash isolation with a friendly
       message.
-- [ ] Clear error messages in German and English; log file.
-- [ ] E2E: complete flow with the synthetic demo stack on three OS; screenshot
+- [x] Clear error messages in German and English; log file.
+- [x] E2E: complete flow with the synthetic demo stack on three OS; screenshot
       tests.
-- [ ] Docs: "Getting started" with generated screenshots; first screenshots in
+- [x] Docs: "Getting started" with generated screenshots; first screenshots in
       the README.
 - [ ] ✋ Maintainer stacks the reference stack in the app.
 

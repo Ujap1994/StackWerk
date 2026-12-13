@@ -16,7 +16,7 @@
 > warranty of any kind.
 
 <p align="center">
-  <img src="docs/public/screenshots/main-window-light.png" width="800" alt="The StackWerk main window">
+  <img src="docs/public/screenshots/workspace-result.png" width="800" alt="StackWerk with a stacked demo stack: frames on the left, the result in the middle, the fusion settings on the right">
 </p>
 
 ## Status

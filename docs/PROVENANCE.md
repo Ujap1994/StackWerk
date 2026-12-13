@@ -92,6 +92,9 @@ Each entry lists:
 
 ### First usable app (v0.5.0)
 
-| Component            | Method                                                                                           | Sources    | Own design |
-| -------------------- | ------------------------------------------------------------------------------------------------ | ---------- | ---------- |
-| `stackwerk-pipeline` | Import, alignment, fusion and export in sequential passes with progress reports and cancellation | Own design | —          |
+| Component                  | Method                                                                                           | Sources    | Own design |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ---------- | ---------- |
+| `stackwerk-pipeline`       | Import, alignment, fusion and export in sequential passes with progress reports and cancellation | Own design | —          |
+| `stackwerk-pipeline::jobs` | Worker-thread jobs with polled events and cancellation; JSON protocol                            | Own design | —          |
+| `stackwerk-pipeline::demo` | Synthetic demo stack from the quality lab                                                        | Own design | —          |
+| `apps/desktop` workspace   | Import, filmstrip, viewer with full-resolution tiles, inspector, export dialog                   | Own design | —          |

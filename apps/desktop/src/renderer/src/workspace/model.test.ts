@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  defaultExportPath,
+  fraction,
+  includedPaths,
+  INITIAL_STATE,
+  reduce,
+  type Action,
+  type Frame,
+  type WorkspaceState,
+} from './model';
+
+function frame(name: string, path = `/stack/${name}`): Omit<Frame, 'included'> {
+  return {
+    path,
+    name,
+    width: 10,
+    height: 8,
+    format: 'TIFF',
+    focusDistance: null,
+    thumbnail: 'data:x',
+  };
+}
+
+function run(actions: Action[], state: WorkspaceState = INITIAL_STATE): WorkspaceState {
+  return actions.reduce(reduce, state);
+}
+
+const RESULT = { width: 10, height: 8, method: 'pyramid' as const, preview: 'data:p', flagged: [] };
+
+describe('workspace model', () => {
+  it('imports frames once and keeps their order', () => {
+    const state = run([
+      { type: 'importStarted' },
+      { type: 'importProgress', progress: { stage: 'import', done: 1, total: 2 } },
+      { type: 'imported', frames: [frame('a.tif'), frame('b.tif')] },
+    ]);
+    expect(state.importing).toBeNull();
+    expect(state.frames.map((f) => f.name)).toEqual(['a.tif', 'b.tif']);
+    expect(state.frames.every((f) => f.included)).toBe(true);
+    const again = run(
+      [
+        { type: 'rendered', result: RESULT },
+        { type: 'imported', frames: [frame('a.tif')] },
+      ],
+      state,
+    );
+    expect(again.frames).toHaveLength(2);
+    expect(again.result).toBe(RESULT);
+    const more = reduce(again, { type: 'imported', frames: [frame('c.tif')] });
+    expect(more.result).toBeNull();
+    expect(includedPaths(more)).toEqual(['/stack/a.tif', '/stack/b.tif', '/stack/c.tif']);
+  });
+
+  it('renders, fails, cancels and shows notices', () => {
+    const started = run([{ type: 'renderStarted' }]);
+    expect(started.rendering).toEqual({ stage: 'order', done: 0, total: 0 });
+    const progressing = reduce(started, {
+      type: 'renderProgress',
+      progress: { stage: 'fuse', done: 2, total: 4 },
+    });
+    expect(progressing.rendering?.stage).toBe('fuse');
+    expect(reduce(progressing, { type: 'rendered', result: RESULT }).result).toBe(RESULT);
+    const failed = reduce(progressing, { type: 'failed', message: 'boom' });
+    expect([failed.rendering, failed.error]).toEqual([null, 'boom']);
+    expect(reduce(progressing, { type: 'cancelled' }).rendering).toBeNull();
+    const noticed = reduce(failed, { type: 'notice', message: 'saved' });
+    expect(noticed.notice).toBe('saved');
+    expect(reduce(noticed, { type: 'dismiss' })).toMatchObject({ error: null, notice: null });
+  });
+
+  it('selects, toggles, moves and clears frames', () => {
+    const state = run([
+      { type: 'imported', frames: [frame('a'), frame('b'), frame('c')] },
+      { type: 'rendered', result: RESULT },
+    ]);
+    expect(reduce(state, { type: 'select', index: 9 }).selected).toBe(2);
+    expect(reduce(state, { type: 'select', index: -3 }).selected).toBe(0);
+    const toggled = reduce(state, { type: 'toggle', index: 1 });
+    expect(includedPaths(toggled)).toEqual(['/stack/a', '/stack/c']);
+    expect(toggled.result).toBeNull();
+    const moved = reduce(state, { type: 'move', index: 0, by: 1 });
+    expect(moved.frames.map((f) => f.name)).toEqual(['b', 'a', 'c']);
+    expect(moved.selected).toBe(1);
+    expect(reduce(state, { type: 'move', index: 0, by: -1 })).toBe(state);
+    expect(reduce(state, { type: 'move', index: 2, by: 1 })).toBe(state);
+    const custom = reduce(state, { type: 'method', method: 'weighted' });
+    expect(reduce(custom, { type: 'clear' })).toEqual({ ...INITIAL_STATE, fusion: custom.fusion });
+  });
+
+  it('chooses presets and methods', () => {
+    expect(reduce(INITIAL_STATE, { type: 'preset', preset: 'minerals' }).fusion).toEqual({
+      preset: 'minerals',
+      method: 'depthmap',
+    });
+    expect(reduce(INITIAL_STATE, { type: 'method', method: 'weighted' }).fusion).toEqual({
+      preset: null,
+      method: 'weighted',
+    });
+  });
+
+  it('suggests export paths and progress fractions', () => {
+    expect(defaultExportPath([], 'tif')).toBe('stacked.tif');
+    const frames = run([
+      { type: 'imported', frames: [frame('DSC1.ARW'), frame('x', 'C:\\Photos\\x')] },
+    ]).frames;
+    expect(defaultExportPath(frames, 'tif')).toBe('/stack/DSC1-stacked.tif');
+    const windows = [{ ...frames[1], included: true } as Frame];
+    expect(defaultExportPath(windows, 'png')).toBe('C:\\Photos\\x-stacked.png');
+    const excluded = frames.map((f) => ({ ...f, included: false }));
+    expect(defaultExportPath(excluded, 'jpg')).toBe('/stack/DSC1-stacked.jpg');
+    expect(
+      defaultExportPath([{ ...frames[0], name: '.hidden', path: 'rel' } as Frame], 'dng'),
+    ).toBe('.hidden-stacked.dng');
+    expect(fraction({ stage: 'align', done: 1, total: 4 })).toBe(0.25);
+    expect(fraction({ stage: 'align', done: 5, total: 4 })).toBe(1);
+    expect(fraction({ stage: 'align', done: 0, total: 0 })).toBe(0);
+  });
+});

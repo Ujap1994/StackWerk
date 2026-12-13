@@ -3,11 +3,13 @@
  * (docs/public/screenshots). Run with `npm run docs:screenshots`.
  * Every picture comes from a fresh, isolated profile with neutral content.
  */
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { launchApp, waitForEngine } from '../fixtures';
+import { createDemoStack, launchApp, removeTemp, stubDialogs, waitForEngine } from '../fixtures';
 
 const OUT = resolve(import.meta.dirname, '..', '..', '..', '..', 'docs', 'public', 'screenshots');
 
@@ -50,4 +52,26 @@ test('settings in German', async () => {
   await page.getByTestId('open-settings').click();
   await shoot(page, 'settings-language-de');
   await close();
+});
+
+test('stacking workflow with the demo stack', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'stackwerk-docs-'));
+  const demo = join(folder, 'StackWerk Demo');
+  await createDemoStack(demo, 8, 1600, 1000);
+  const { app, page, close } = await launchApp();
+  try {
+    await waitForEngine(page);
+    await stubDialogs(app, [demo]);
+    await page.getByTestId('open-folder').click();
+    await expect(page.getByTestId('frame')).toHaveCount(8);
+    await shoot(page, 'workspace-frames');
+    await page.getByTestId('render').click();
+    await expect(page.getByTestId('viewer-caption')).toContainText('Result', { timeout: 120_000 });
+    await shoot(page, 'workspace-result');
+    await page.getByTestId('export').click();
+    await shoot(page, 'export-dialog');
+  } finally {
+    await close();
+    removeTemp(folder);
+  }
 });

@@ -179,7 +179,7 @@ test('the renderer is sandboxed, isolated and locked down', async () => {
   expect(globals).toEqual({
     require: 'undefined',
     process: 'undefined',
-    api: ['app', 'engine', 'settings'],
+    api: ['app', 'engine', 'files', 'log', 'settings'],
   });
 
   const preferences = await app.evaluate(({ BrowserWindow }) => {
