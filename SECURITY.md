@@ -10,9 +10,10 @@ problem.
 
 Please **do not** open a public issue for security problems.
 
-Report them privately through GitHub's
+Report them privately with the **Report a vulnerability** button on the
+repository's Security tab, or directly through GitHub's
 [security advisory form](https://github.com/Ujap1994/StackWerk/security/advisories/new).
-Include:
+Only the maintainers see the report until a fix is published. Include:
 
 - the StackWerk version and your operating system and architecture;
 - what you did, what happened and what you expected;
