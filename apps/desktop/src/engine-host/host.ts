@@ -69,12 +69,14 @@ function engineInfo(engine: NativeEngine): EngineInfo {
 
 /**
  * Starts the host: loads the engine, reports `ready` (or `fatal`) to the main
- * process and serves every port the main process sends.
+ * process and serves every port the main process sends. Every job gets
+ * `jobDefaults` for the parameters it does not set.
  */
 export function startHost(
   parentPort: HostParentPort,
   loadEngine: () => NativeEngine,
   exit: (code: number) => void,
+  jobDefaults: Readonly<Record<string, unknown>> = {},
 ): void {
   let engine: NativeEngine;
   let info: EngineInfo;
@@ -97,9 +99,13 @@ export function startHost(
     if (port === undefined) {
       return;
     }
-    const jobs = new JobRunner(engine, (message) => {
-      port.postMessage(message);
-    });
+    const jobs = new JobRunner(
+      engine,
+      (message) => {
+        port.postMessage(message);
+      },
+      jobDefaults,
+    );
     port.on('close', () => {
       jobs.dispose();
     });

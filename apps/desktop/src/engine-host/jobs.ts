@@ -18,6 +18,17 @@ export interface Timer {
   clearInterval(handle: unknown): void;
 }
 
+/** `params` with `defaults` for the keys it leaves out (other values stay). */
+function withDefaults(params: unknown, defaults: Readonly<Record<string, unknown>>): unknown {
+  if (params === undefined || params === null) {
+    return { ...defaults };
+  }
+  if (typeof params === 'object' && !Array.isArray(params)) {
+    return { ...defaults, ...params };
+  }
+  return params;
+}
+
 const systemTimer: Timer = {
   setInterval: (callback, ms) => setInterval(callback, ms),
   clearInterval: (handle) => {
@@ -34,9 +45,14 @@ export class JobRunner {
   private readonly active = new Map<number, number>();
   private timerHandle: unknown = null;
 
+  /**
+   * `defaults` are parameters every job gets unless it sets them itself
+   * (for example the memory budget).
+   */
   constructor(
     private readonly engine: NativeJobs,
     private readonly post: (message: JobEventMessage) => void,
+    private readonly defaults: Readonly<Record<string, unknown>> = {},
     private readonly timer: Timer = systemTimer,
     private readonly intervalMs = 100,
   ) {}
@@ -44,7 +60,10 @@ export class JobRunner {
   /** Handles a job message; returns false for other messages. */
   handle(message: unknown): boolean {
     if (isJobStartMessage(message)) {
-      const request = JSON.stringify({ method: message.method, params: message.params ?? null });
+      const request = JSON.stringify({
+        method: message.method,
+        params: withDefaults(message.params, this.defaults),
+      });
       this.active.set(message.job, this.engine.jobStart(request));
       this.timerHandle ??= this.timer.setInterval(() => {
         this.poll();

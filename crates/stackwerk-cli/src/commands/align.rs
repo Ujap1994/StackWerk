@@ -396,7 +396,7 @@ fn write_frames(
         let frame = &alignment.frames[position];
         let path = &args.inputs[frame.index];
         let (image, info) = load(path, decode)?;
-        let mut warped = warp_frame(&image, frame, kind);
+        let mut warped = warp_frame(image, frame, kind);
         if args.borders == BordersArg::Fill {
             if let Some(source) = &neighbor {
                 fill_invalid(&mut warped.image, &warped.valid, source);

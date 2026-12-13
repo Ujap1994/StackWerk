@@ -90,29 +90,50 @@ impl Plane {
     /// columns, keeping every `step`-th sample, clamped at the border. Rows
     /// are computed in parallel.
     fn binomial(&self, horizontal: bool, step: usize) -> Self {
-        const KERNEL: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
+        const K: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
         let (w, h) = if horizontal {
             (self.width.div_ceil(step), self.height)
         } else {
             (self.width, self.height.div_ceil(step))
         };
         let mut data = vec![0.0f32; w * h];
-        data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-            for (x, value) in row.iter_mut().enumerate() {
-                *value = KERNEL
-                    .iter()
-                    .enumerate()
-                    .map(|(k, weight)| {
-                        let offset = k as isize - 2;
-                        if horizontal {
-                            weight * self.at((step * x) as isize + offset, y as isize)
-                        } else {
-                            weight * self.at(x as isize, (step * y) as isize + offset)
-                        }
-                    })
-                    .sum();
-            }
-        });
+        let width = self.width;
+        if horizontal {
+            let last = width as isize - 1;
+            data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+                let line = &self.data[y * width..(y + 1) * width];
+                let at = |x: isize| line[x.clamp(0, last) as usize];
+                for (x, value) in row.iter_mut().enumerate() {
+                    let c = (step * x) as isize;
+                    *value = if c >= 2 && c + 2 <= last {
+                        let t = &line[c as usize - 2..][..5];
+                        K[0] * t[0] + K[1] * t[1] + K[2] * t[2] + K[3] * t[3] + K[4] * t[4]
+                    } else {
+                        K[0] * at(c - 2)
+                            + K[1] * at(c - 1)
+                            + K[2] * at(c)
+                            + K[3] * at(c + 1)
+                            + K[4] * at(c + 2)
+                    };
+                }
+            });
+        } else {
+            let last = self.height as isize - 1;
+            data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+                let c = (step * y) as isize;
+                let t: [&[f32]; 5] = std::array::from_fn(|k| {
+                    let r = (c + k as isize - 2).clamp(0, last) as usize;
+                    &self.data[r * width..(r + 1) * width]
+                });
+                for (x, value) in row.iter_mut().enumerate() {
+                    *value = K[0] * t[0][x]
+                        + K[1] * t[1][x]
+                        + K[2] * t[2][x]
+                        + K[3] * t[3][x]
+                        + K[4] * t[4][x];
+                }
+            });
+        }
         Self::new(w, h, data)
     }
 
@@ -137,19 +158,19 @@ impl Plane {
         let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
         let mut data = vec![0.0f32; w * h];
         data.par_chunks_mut(w).enumerate().for_each(|(row, out)| {
+            let (top, bottom) = (row * f, ((row + 1) * f).min(self.height));
             let mut sums = vec![0.0f64; w];
-            let mut counts = vec![0u32; w];
-            for y in row * f..((row + 1) * f).min(self.height) {
-                for (x, &value) in self.data[y * self.width..(y + 1) * self.width]
-                    .iter()
-                    .enumerate()
-                {
-                    sums[x / f] += f64::from(map(value));
-                    counts[x / f] += 1;
+            for y in top..bottom {
+                let line = &self.data[y * self.width..(y + 1) * self.width];
+                for (sum, block) in sums.iter_mut().zip(line.chunks(f)) {
+                    for &value in block {
+                        *sum += f64::from(map(value));
+                    }
                 }
             }
-            for ((value, sum), &count) in out.iter_mut().zip(&sums).zip(&counts) {
-                *value = (sum / f64::from(count)) as f32;
+            for (x, (value, sum)) in out.iter_mut().zip(&sums).enumerate() {
+                let columns = (self.width - x * f).min(f);
+                *value = (sum / (columns * (bottom - top)) as f64) as f32;
             }
         });
         Self::new(w, h, data)

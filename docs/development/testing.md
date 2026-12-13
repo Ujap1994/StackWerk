@@ -71,7 +71,8 @@ Exclusions are few and explicit:
 
 `npm run bench` runs the engine benchmarks (criterion) in
 `crates/stackwerk-lab/benches/engine.rs`: decoding and encoding the
-supported formats, color conversion, the stack generator and SSIM. Each
+supported formats, color conversion, the stack generator, SSIM, alignment,
+resampling and every fusion method. Each
 timing is divided by a fixed `calibration` workload measured in the same run,
 which makes results from different machines comparable. The results are
 written to `benchmarks/latest.json`.
@@ -86,8 +87,8 @@ Baselines are only updated on purpose, together with the change that made a
 benchmark faster.
 
 End-to-end budgets on real stacks (ROADMAP §6) are measured on the reference
-machine with `stackwerk benchmark decode` and, from milestone M5, the full
-pipeline.
+machine with `stackwerk benchmark decode` and `stackwerk stack`; see
+[Profiling and performance](./profiling.md).
 
 ## Fuzzing
 

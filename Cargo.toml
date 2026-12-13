@@ -71,3 +71,9 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Release speed with symbols, for profilers (docs/development/profiling.md).
+[profile.profiling]
+inherits = "release"
+strip = "none"
+debug = "line-tables-only"

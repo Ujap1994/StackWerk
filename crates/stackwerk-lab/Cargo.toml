@@ -17,6 +17,7 @@ stackwerk-color.workspace = true
 [dev-dependencies]
 criterion.workspace = true
 stackwerk-align.workspace = true
+stackwerk-fuse.workspace = true
 stackwerk-io.workspace = true
 
 [[bench]]

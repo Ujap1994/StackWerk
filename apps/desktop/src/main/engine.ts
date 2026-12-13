@@ -96,7 +96,14 @@ export class EngineManager {
   private spawn(state: 'starting' | 'restarting'): void {
     const child = utilityProcess.fork(this.options.hostPath, [], {
       serviceName: 'StackWerk Engine',
-      env: { ...process.env, STACKWERK_NATIVE_DIR: this.options.nativeDir },
+      env: {
+        ...process.env,
+        STACKWERK_NATIVE_DIR: this.options.nativeDir,
+        // macOS keeps freed large blocks for reuse; with frame-sized buffers
+        // that are freed and allocated for every frame, that cache would grow
+        // by gigabytes. Other systems ignore the variable.
+        MallocLargeCache: '0',
+      },
       stdio: 'inherit',
     });
     this.child = child;

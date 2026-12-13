@@ -101,11 +101,13 @@ describe('startHost', () => {
     const jobStart = vi.fn(() => 5);
     const jobCancel = vi.fn(() => true);
     const engine: NativeEngine = { ...infoEngine(), jobStart, jobCancel };
-    startHost(parent.port, () => engine, vi.fn());
+    startHost(parent.port, () => engine, vi.fn(), { memoryBudget: 9 });
     const port = fakePort();
     parent.deliver({ type: 'connect' }, [port]);
     port.receive({ type: 'job.start', job: 1, method: 'stack.import', params: { paths: [] } });
-    expect(jobStart).toHaveBeenCalledWith('{"method":"stack.import","params":{"paths":[]}}');
+    expect(jobStart).toHaveBeenCalledWith(
+      '{"method":"stack.import","params":{"memoryBudget":9,"paths":[]}}',
+    );
     vi.advanceTimersByTime(100);
     expect(port.postMessage).toHaveBeenCalledWith({
       type: 'job.event',

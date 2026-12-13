@@ -45,6 +45,7 @@ export default defineConfig({
           { text: 'Architecture', link: '/development/architecture' },
           { text: 'Testing and quality gates', link: '/development/testing' },
           { text: 'Quality lab', link: '/development/quality-lab' },
+          { text: 'Profiling and performance', link: '/development/profiling' },
           { text: 'Releasing', link: '/development/releasing' },
           { text: 'Provenance', link: '/PROVENANCE' },
         ],

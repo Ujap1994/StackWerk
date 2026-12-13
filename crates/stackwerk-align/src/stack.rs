@@ -435,11 +435,9 @@ impl Aligner {
                 }
             })
             .collect();
-        let chromatic = if self.options.chromatic_aberration {
-            estimate_chromatic_aberration(frame)
-        } else {
-            None
-        };
+        // Lateral chromatic aberration is a property of the lens; the
+        // reference frame's estimate serves every frame (and saves time).
+        let chromatic = self.reference_alignment.chromatic;
         let local = partner.pyramid.level_for(LOCAL_SIZE);
         let step = transform.then(&partner_transform.inverse().unwrap_or_default());
         let local_drop = local_drop(

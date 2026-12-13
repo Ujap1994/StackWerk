@@ -64,7 +64,7 @@ export const de: Translation = {
       importText: 'RAW-, TIFF-, JPEG-, PNG- und WebP-Stacks',
       align: 'Ausrichten',
       alignText: 'Versatz, Drehung, Focus Breathing, Helligkeit',
-      fuse: 'Verrechnen',
+      fuse: 'Ausrichten und verrechnen',
       fuseText: 'Methoden Tiefenkarte, Pyramide und Gewichtet',
       retouch: 'Retuschieren',
       retouchText: 'Details aus jedem Einzelbild zurückmalen',

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use stackwerk_color::{SourceProfile, to_working};
+use stackwerk_color::{SourceProfile, into_working};
 use stackwerk_core::Image;
 use stackwerk_io::{DecodeOptions, SourceColor, SourceInfo, read_with};
 
@@ -19,5 +19,5 @@ pub fn load(path: &Path, options: DecodeOptions) -> Result<(Image, SourceInfo)> 
         SourceColor::LinearRec2020 => SourceProfile::LinearRec2020,
         SourceColor::Encoded => SourceProfile::from_icc(decoded.info.icc_profile.as_deref()),
     };
-    Ok((to_working(&decoded.image, &source)?, decoded.info))
+    Ok((into_working(decoded.image, &source)?, decoded.info))
 }

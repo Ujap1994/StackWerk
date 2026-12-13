@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Stacking is much faster and needs less memory. Alignment and fusion now
+  run in one streaming pass: every frame is read once (twice for the Depth
+  Map method), aligned and fused right away while background threads decode
+  the next frames. On the 60-frame, 33-megapixel reference stack the whole
+  pipeline including the 16-bit TIFF export takes 105 s (Weighted), 144 s
+  (Pyramid) and 149 s (Depth Map) instead of 242 s, 293 s and 319 s, with a
+  peak of 3.4–4.0 GB instead of 4.2–5.5 GB.
+- A memory budget decides how many frames are decoded at the same time:
+  `stackwerk stack --memory <GiB>` (default 4 GiB); the desktop app uses a
+  quarter of the computer's memory. The result does not depend on it.
+- The ordering pass decodes several frames at the same time.
+- Faster filters, focus measures, fusion methods, resampling and Depth Map
+  planning (parallel and without whole-image copies), with unchanged results.
+- Color conversion and TIFF compression run in parallel; TIFF files are
+  written in compressed strips straight from the image.
+- On macOS, freed memory goes back to the system right away (the system's
+  cache of large blocks had held up to 2 GB).
+- The progress of stacking now reads "Aligning and fusing".
+
+### Added
+
+- Developer guide on profiling and performance; fusion benchmarks in the
+  performance gate.
+
 ## [0.5.0] - 2026-12-13
 
 The first usable app: open your frames (or drop them on the window), check

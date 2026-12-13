@@ -17,7 +17,7 @@
 use rayon::prelude::*;
 use stackwerk_align::Plane;
 
-use crate::filters::{box_blur, gaussian_blur};
+use crate::filters::{box_blur, box_blur_owned, gaussian_blur};
 
 /// Luminance at or above this is treated as clipped.
 pub const CLIPPED: f32 = 0.95;
@@ -70,26 +70,30 @@ impl Default for FocusOptions {
     }
 }
 
-/// The value at `(x, y)` clamped to the border.
-fn at(data: &[f32], w: usize, h: usize, x: isize, y: isize) -> f32 {
-    data[y.clamp(0, h as isize - 1) as usize * w + x.clamp(0, w as isize - 1) as usize]
-}
-
 /// The pointwise measure before averaging.
 fn pointwise(data: &[f32], w: usize, h: usize, measure: FocusMeasure) -> Vec<f32> {
-    let source = if measure == FocusMeasure::LaplacianOfGaussian {
-        gaussian_blur(data, w, h, 1.0)
+    let blurred;
+    let d: &[f32] = if measure == FocusMeasure::LaplacianOfGaussian {
+        blurred = gaussian_blur(data, w, h, 1.0);
+        &blurred
     } else {
-        data.to_vec()
+        data
     };
-    let d = &source;
-    (0..w * h)
-        .into_par_iter()
-        .map(|i| {
-            let (x, y) = ((i % w) as isize, (i / w) as isize);
-            let p = |dx: isize, dy: isize| at(d, w, h, x + dx, y + dy);
+    let mut out = vec![0.0f32; w * h];
+    out.par_chunks_mut(w).enumerate().for_each(|(y, line)| {
+        // The rows above, at and below `y` (clamped), so that each tap only
+        // clamps its column.
+        let rows: [&[f32]; 3] = std::array::from_fn(|k| {
+            let r = (y + k).saturating_sub(1).min(h - 1);
+            &d[r * w..(r + 1) * w]
+        });
+        let last = w as isize - 1;
+        for (x, value) in line.iter_mut().enumerate() {
+            let x = x as isize;
+            let p =
+                |dx: isize, dy: isize| rows[(dy + 1) as usize][(x + dx).clamp(0, last) as usize];
             let c = p(0, 0);
-            match measure {
+            *value = match measure {
                 FocusMeasure::ModifiedLaplacian => {
                     (2.0 * c - p(-1, 0) - p(1, 0)).abs() + (2.0 * c - p(0, -1) - p(0, 1)).abs()
                 }
@@ -107,19 +111,15 @@ fn pointwise(data: &[f32], w: usize, h: usize, measure: FocusMeasure) -> Vec<f32
                 FocusMeasure::LaplacianOfGaussian => {
                     (4.0 * c - p(-1, 0) - p(1, 0) - p(0, -1) - p(0, 1)).powi(2)
                 }
-            }
-        })
-        .collect()
+            };
+        }
+    });
+    out
 }
 
 /// The measure averaged over the window (unclipped, without noise handling).
 fn raw(data: &[f32], w: usize, h: usize, options: &FocusOptions) -> Vec<f32> {
-    let mut map = box_blur(
-        &pointwise(data, w, h, options.measure),
-        w,
-        h,
-        options.radius,
-    );
+    let mut map = box_blur_owned(pointwise(data, w, h, options.measure), w, h, options.radius);
     if options.measure == FocusMeasure::Variance {
         let mean = box_blur(data, w, h, options.radius);
         for (value, m) in map.iter_mut().zip(mean) {
@@ -127,6 +127,63 @@ fn raw(data: &[f32], w: usize, h: usize, options: &FocusOptions) -> Vec<f32> {
         }
     }
     map
+}
+
+/// The bin holding the item of rank `rank` (counting from 0) in sorted
+/// order, and its rank within that bin.
+fn locate(counts: &[u64], rank: u64) -> (usize, u64) {
+    let mut below = 0;
+    let bin = counts
+        .iter()
+        .position(|&count| {
+            below += count;
+            rank < below
+        })
+        .unwrap_or(counts.len() - 1);
+    (bin, rank + counts[bin] - below)
+}
+
+/// The value of rank `rank` (from 0, in ascending order) among the
+/// non-negative values that `row(y)` yields for the rows `0..rows`, without
+/// a copy of them: the bit patterns of non-negative floats sort like their
+/// values, so a histogram of the upper 16 bits finds the bin of the value
+/// and a second one of the lower 16 bits within that bin its exact bits.
+pub(crate) fn select_rank<I: Iterator<Item = f32>>(
+    rows: usize,
+    row: impl Fn(usize) -> I + Sync,
+    rank: u64,
+) -> f32 {
+    let histogram = |bin: &(dyn Fn(u32) -> Option<usize> + Sync)| {
+        (0..rows)
+            .into_par_iter()
+            .with_min_len(16)
+            .fold(
+                || vec![0u64; 1 << 16],
+                |mut counts, y| {
+                    for value in row(y) {
+                        if let Some(index) = bin(value.to_bits()) {
+                            counts[index] += 1;
+                        }
+                    }
+                    counts
+                },
+            )
+            .reduce(
+                || vec![0u64; 1 << 16],
+                |mut sum, counts| {
+                    for (total, count) in sum.iter_mut().zip(counts) {
+                        *total += count;
+                    }
+                    sum
+                },
+            )
+    };
+    let (upper, rest) = locate(&histogram(&|bits| Some((bits >> 16) as usize)), rank);
+    let (lower, _) = locate(
+        &histogram(&|bits| ((bits >> 16) as usize == upper).then_some((bits & 0xFFFF) as usize)),
+        rest,
+    );
+    f32::from_bits(((upper as u32) << 16) | lower as u32)
 }
 
 /// Standard deviation of the noise of a plane: Immerkær's mask (which
@@ -137,27 +194,23 @@ pub fn noise_level(data: &[f32], w: usize, h: usize) -> f32 {
     if w < 3 || h < 3 {
         return 0.0;
     }
-    let mut responses: Vec<f32> = (1..h - 1)
-        .into_par_iter()
-        .flat_map_iter(|y| {
-            let (a, b, c) = (
-                &data[(y - 1) * w..y * w],
-                &data[y * w..(y + 1) * w],
-                &data[(y + 1) * w..(y + 2) * w],
-            );
-            (1..w - 1).map(move |x| {
-                (a[x - 1] - 2.0 * a[x] + a[x + 1] - 2.0 * b[x - 1] + 4.0 * b[x] - 2.0 * b[x + 1]
-                    + c[x - 1]
-                    - 2.0 * c[x]
-                    + c[x + 1])
-                    .abs()
-            })
+    // Immerkær's response at the inner pixels of row `y`.
+    let responses = |y: usize| {
+        let (a, b, c) = (
+            &data[(y - 1) * w..y * w],
+            &data[y * w..(y + 1) * w],
+            &data[(y + 1) * w..(y + 2) * w],
+        );
+        (1..w - 1).map(move |x| {
+            (a[x - 1] - 2.0 * a[x] + a[x + 1] - 2.0 * b[x - 1] + 4.0 * b[x] - 2.0 * b[x + 1]
+                + c[x - 1]
+                - 2.0 * c[x]
+                + c[x + 1])
+                .abs()
         })
-        .collect();
-    let middle = responses.len() / 2;
-    let median = *responses.select_nth_unstable_by(middle, f32::total_cmp).1;
-    // The mask's response to unit white noise has a standard deviation of 6;
-    // the median of a half-normal is 0.6745 standard deviations.
+    };
+    let middle = ((w - 2) * (h - 2) / 2) as u64;
+    let median = select_rank(h - 2, |y| responses(y + 1), middle);
     median / (6.0 * 0.6745)
 }
 
@@ -190,26 +243,32 @@ fn noise_response(sigma: f32, options: &FocusOptions) -> f32 {
 /// The focus map of a luminance plane.
 #[must_use]
 pub fn focus_map(luminance: &Plane, options: &FocusOptions) -> Vec<f32> {
-    let (w, h) = (luminance.width, luminance.height);
-    let mut map = raw(&luminance.data, w, h, options);
-    if options.noise_aware {
-        // The median response to the frame's own noise level.
-        let floor = noise_response(noise_level(&luminance.data, w, h), options);
-        for value in &mut map {
-            *value = (*value - floor).max(0.0);
-        }
-    }
-    let clipped: Vec<f32> = luminance
-        .data
-        .iter()
-        .map(|&v| f32::from(u8::from(v >= CLIPPED)))
-        .collect();
-    let near_clipped = box_blur(&clipped, w, h, 1);
-    for (value, near) in map.iter_mut().zip(near_clipped) {
-        if near > 0.0 {
-            *value = 0.0;
-        }
-    }
+    let (w, h, data) = (luminance.width, luminance.height, &luminance.data);
+    // The median response to the frame's own noise level (measured first, so
+    // that its buffers are gone before the map is made).
+    let floor = if options.noise_aware {
+        noise_response(noise_level(data, w, h), options)
+    } else {
+        0.0
+    };
+    let mut map = raw(data, w, h, options);
+    // Clipped pixels and their neighbors score zero.
+    map.par_chunks_mut(w).enumerate().for_each_init(
+        || vec![false; w],
+        |column, (y, row)| {
+            let rows = y.saturating_sub(1)..(y + 2).min(h);
+            for (x, near) in column.iter_mut().enumerate() {
+                *near = rows.clone().any(|r| data[r * w + x] >= CLIPPED);
+            }
+            for (x, value) in row.iter_mut().enumerate() {
+                *value = if column[x.saturating_sub(1)..(x + 2).min(w)].contains(&true) {
+                    0.0
+                } else {
+                    (*value - floor).max(0.0)
+                };
+            }
+        },
+    );
     map
 }
 

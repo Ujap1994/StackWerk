@@ -15,8 +15,8 @@ use stackwerk_io::{
 };
 use stackwerk_lab::{SceneKind, StackConfig, generate, render};
 use stackwerk_pipeline::{
-    ExportRequest, Observer, PipelineError, Silent, StackRequest, Stage, align, expand, export,
-    export_depth, import, is_supported, preview, stack,
+    DEFAULT_MEMORY_BUDGET, ExportRequest, Observer, PipelineError, Silent, StackRequest, Stage,
+    align, expand, export, export_depth, import, is_supported, preview, stack,
 };
 
 const TIFF: OutputFormat = OutputFormat::Tiff {
@@ -57,6 +57,7 @@ fn request(inputs: Vec<PathBuf>, method: Method, depth_map: bool) -> StackReques
         depth_map,
         crop: true,
         decode: DecodeOptions::default(),
+        memory_budget: DEFAULT_MEMORY_BUDGET,
     }
 }
 
@@ -151,11 +152,8 @@ fn stacks_with_every_method() {
             .iter()
             .map(|e| e.0)
             .collect();
-        assert!(
-            stages.contains(&Stage::Order)
-                && stages.contains(&Stage::Align)
-                && stages.contains(&Stage::Fuse)
-        );
+        assert!(stages.contains(&Stage::Order));
+        assert!(stages.contains(&Stage::Fuse));
         assert_eq!(stages.contains(&Stage::Compose), method == Method::DepthMap);
     }
     let uncropped = stack(
@@ -173,15 +171,70 @@ fn stacks_with_every_method() {
 fn every_stage_can_be_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let files = stack_files(dir.path(), 3);
-    // Order (3 reports), align (3), fuse (3), compose (3).
-    for stop_after in [0, 3, 4, 6, 7, 9, 10] {
+    // Order (3 reports), align and fuse (3), compose (3); with frames decoded
+    // ahead and without.
+    for memory_budget in [DEFAULT_MEMORY_BUDGET, 0] {
+        for stop_after in [0, 2, 3, 5, 6, 8] {
+            let outcome = stack(
+                &StackRequest {
+                    memory_budget,
+                    ..request(files.clone(), Method::DepthMap, false)
+                },
+                &Recorder::new(stop_after),
+            );
+            assert!(
+                matches!(outcome, Err(PipelineError::Cancelled)),
+                "{memory_budget} {stop_after}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_memory_budget_changes_the_speed_not_the_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 4);
+    for method in [Method::DepthMap, Method::Pyramid] {
+        let ample = stack(&request(files.clone(), method, true), &Silent).unwrap();
+        let tiny = stack(
+            &StackRequest {
+                memory_budget: 0,
+                ..request(files.clone(), method, true)
+            },
+            &Silent,
+        )
+        .unwrap();
+        assert_eq!(ample.image, tiny.image, "{method:?}");
+        assert_eq!(ample.depth, tiny.depth, "{method:?}");
+    }
+}
+
+/// Deletes a frame once the frames are in order.
+struct Remover(PathBuf);
+
+impl Observer for Remover {
+    fn progress(&self, stage: Stage, done: usize, total: usize) {
+        if stage == Stage::Order && done == total {
+            std::fs::remove_file(&self.0).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_frame_lost_after_ordering_fails_the_stack() {
+    for memory_budget in [DEFAULT_MEMORY_BUDGET, 0] {
+        let dir = tempfile::tempdir().unwrap();
+        let files = stack_files(dir.path(), 3);
         let outcome = stack(
-            &request(files.clone(), Method::DepthMap, false),
-            &Recorder::new(stop_after),
+            &StackRequest {
+                memory_budget,
+                ..request(files.clone(), Method::Weighted, false)
+            },
+            &Remover(files[1].clone()),
         );
         assert!(
-            matches!(outcome, Err(PipelineError::Cancelled)),
-            "{stop_after}"
+            matches!(outcome, Err(PipelineError::Io(_))),
+            "{memory_budget}"
         );
     }
 }
@@ -231,6 +284,16 @@ fn alignment_errors() {
     let missing = [dir.path().join("missing.tif")];
     assert!(matches!(
         align(&missing, &given, DecodeOptions::default(), &Silent),
+        Err(PipelineError::Io(_))
+    ));
+    // A later frame is read in parallel with others.
+    assert!(matches!(
+        align(
+            &[files[0].clone(), missing[0].clone()],
+            &given,
+            DecodeOptions::default(),
+            &Silent
+        ),
         Err(PipelineError::Io(_))
     ));
 }

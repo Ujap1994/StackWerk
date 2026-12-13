@@ -172,7 +172,7 @@ export const en = {
       import: 'Reading files',
       order: 'Checking the order',
       align: 'Aligning',
-      fuse: 'Fusing',
+      fuse: 'Aligning and fusing',
       compose: 'Composing',
     },
     progress: '{{stage}} · {{done}} of {{total}}',

@@ -15,7 +15,9 @@
 use stackwerk_align::Plane;
 use stackwerk_core::Image;
 
-use crate::filters::box_blur;
+use rayon::prelude::*;
+
+use crate::filters::box_blur_owned;
 use crate::focus::{noise_level, unit_noise};
 use crate::weighted::{WeightedOptions, weights};
 
@@ -43,41 +45,60 @@ impl Default for PyramidOptions {
     }
 }
 
-/// One-dimensional expansion by 2 with the [1 4 6 4 1]/8 kernel.
-fn expand_rows(data: &[f32], width: usize, height: usize, target: usize) -> Vec<f32> {
-    const KERNEL: [f32; 5] = [1.0 / 8.0, 4.0 / 8.0, 6.0 / 8.0, 4.0 / 8.0, 1.0 / 8.0];
-    let mut out = vec![0.0f32; target * height];
-    for (row, line) in out.chunks_exact_mut(target).zip(data.chunks_exact(width)) {
-        for (x, value) in row.iter_mut().enumerate() {
-            // out[x] = Σ_m K[x − 2m + 2] · coarse[m] over the taps that hit.
-            *value = (0..5)
-                .filter(|k| (x + k) % 2 == 0)
-                .map(|k| {
-                    let m = usize::midpoint(x, k).saturating_sub(1).min(width - 1);
-                    KERNEL[4 - k] * line[m]
-                })
-                .sum();
-        }
-    }
-    out
+/// The expansion kernel: [1 4 6 4 1]/8 (twice the reduction kernel, as
+/// every other sample of the expanded signal is zero).
+const KERNEL: [f32; 5] = [1.0 / 8.0, 4.0 / 8.0, 6.0 / 8.0, 4.0 / 8.0, 1.0 / 8.0];
+
+/// The taps of position `x` of an expansion by 2 from `size` samples:
+/// `out[x] = Σ_m K[x − 2m + 2] · coarse[m]` over the taps that hit, as
+/// (weight, m) with `m` clamped to the samples.
+fn taps(x: usize, size: usize) -> impl Iterator<Item = (f32, usize)> {
+    (0..5usize)
+        .filter(move |k| (x + k).is_multiple_of(2))
+        .map(move |k| {
+            (
+                KERNEL[4 - k],
+                usize::midpoint(x, k).saturating_sub(1).min(size - 1),
+            )
+        })
 }
 
-fn transpose(data: &[f32], width: usize, height: usize) -> Vec<f32> {
-    (0..width * height)
-        .map(|i| data[(i % height) * width + i / height])
-        .collect()
-}
-
-/// Expands a coarse level to `width × height`.
+/// Expands a coarse level to `width × height`: first every row, then each
+/// output row from the two or three expanded rows it needs (rows in
+/// parallel, no transpose).
 fn expand(coarse: &Plane, width: usize, height: usize) -> Plane {
-    let rows = expand_rows(&coarse.data, coarse.width, coarse.height, width);
-    let columns = expand_rows(
-        &transpose(&rows, width, coarse.height),
-        coarse.height,
-        width,
-        height,
-    );
-    Plane::new(width, height, transpose(&columns, height, width))
+    let (cw, ch) = (coarse.width, coarse.height);
+    let mut rows = vec![0.0f32; width * ch];
+    rows.par_chunks_exact_mut(width)
+        .zip(coarse.data.par_chunks_exact(cw))
+        .for_each(|(row, line)| {
+            for (x, value) in row.iter_mut().enumerate() {
+                *value = taps(x, cw).map(|(k, m)| k * line[m]).sum();
+            }
+        });
+    let mut out = vec![0.0f32; width * height];
+    out.par_chunks_exact_mut(width)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let taps: Vec<(f32, usize)> = taps(y, ch).collect();
+            for (x, value) in row.iter_mut().enumerate() {
+                *value = taps.iter().map(|&(k, m)| k * rows[m * width + x]).sum();
+            }
+        });
+    Plane::new(width, height, out)
+}
+
+/// One step down the pyramid: the detail of a plane (in the plane's own
+/// buffer) and the next coarser plane.
+fn split(mut plane: Plane) -> (Plane, Plane) {
+    let coarse = plane.downsample();
+    let up = expand(&coarse, plane.width, plane.height);
+    plane
+        .data
+        .par_iter_mut()
+        .zip(&up.data)
+        .for_each(|(value, low)| *value -= low);
+    (plane, coarse)
 }
 
 /// Laplacian levels (finest first) and the low-pass residual.
@@ -85,15 +106,8 @@ fn laplacian(plane: &Plane, levels: usize) -> (Vec<Plane>, Plane) {
     let mut out = Vec::with_capacity(levels);
     let mut current = plane.clone();
     for _ in 0..levels {
-        let coarse = current.downsample();
-        let up = expand(&coarse, current.width, current.height);
-        let detail = current
-            .data
-            .iter()
-            .zip(&up.data)
-            .map(|(a, b)| a - b)
-            .collect();
-        out.push(Plane::new(current.width, current.height, detail));
+        let (detail, coarse) = split(current);
+        out.push(detail);
         current = coarse;
     }
     (out, current)
@@ -101,8 +115,8 @@ fn laplacian(plane: &Plane, levels: usize) -> (Vec<Plane>, Plane) {
 
 /// Local energy of a level.
 fn salience(level: &Plane, radius: usize) -> Vec<f32> {
-    let squares: Vec<f32> = level.data.iter().map(|v| v * v).collect();
-    box_blur(&squares, level.width, level.height, radius)
+    let squares = level.data.par_iter().map(|v| v * v).collect();
+    box_blur_owned(squares, level.width, level.height, radius)
 }
 
 /// Number of levels for an image (down to about 8 pixels on the short side).
@@ -122,7 +136,8 @@ pub struct PyramidFusion {
     best: Vec<Plane>,
     best_salience: Vec<Vec<f32>>,
     sums: Vec<Vec<f32>>,
-    counts: Vec<Vec<f32>>,
+    /// Frames that contributed to each coefficient (saturating).
+    counts: Vec<Vec<u16>>,
     residual: Vec<f32>,
     residual_count: Vec<f32>,
     low: Vec<f32>,
@@ -155,7 +170,7 @@ impl PyramidFusion {
                 .collect(),
             best_salience: sizes.iter().map(|&(w, h)| vec![-1.0; w * h]).collect(),
             sums: sizes.iter().map(|&(w, h)| vec![0.0; w * h]).collect(),
-            counts: sizes.iter().map(|&(w, h)| vec![0.0; w * h]).collect(),
+            counts: sizes.iter().map(|&(w, h)| vec![0; w * h]).collect(),
             residual: vec![0.0; w * h],
             residual_count: vec![0.0; w * h],
             low: vec![f32::INFINITY; n],
@@ -194,69 +209,127 @@ impl PyramidFusion {
     ///
     /// If the frame differs in size or channels.
     pub fn add(&mut self, frame: &Image, valid: Option<&[bool]>) {
+        self.add_owned(frame.clone(), valid);
+    }
+
+    /// [`add`](Self::add) of a frame the caller gives up: it is freed once its
+    /// colors are taken, before the pyramid of its luminance is built.
+    ///
+    /// # Panics
+    ///
+    /// If the frame differs in size or channels.
+    pub fn add_owned(&mut self, frame: Image, valid: Option<&[bool]>) {
         assert_eq!(
             (frame.width(), frame.height(), frame.channels()),
             (self.width, self.height, self.channels),
             "frame size"
         );
-        let luminance = Plane::luminance(frame);
+        let (w, h) = (self.width, self.height);
+        let luminance = Plane::luminance(&frame);
         let root = Plane::new(
-            self.width,
-            self.height,
-            luminance.data.iter().map(|v| v.max(0.0).sqrt()).collect(),
+            w,
+            h,
+            luminance
+                .data
+                .par_iter()
+                .map(|v| v.max(0.0).sqrt())
+                .collect(),
         );
         if self.thresholds.is_empty() {
-            self.thresholds =
-                self.noise_thresholds(noise_level(&root.data, self.width, self.height));
+            self.thresholds = self.noise_thresholds(noise_level(&root.data, w, h));
         }
+        self.add_color(&frame, valid, &luminance, &root);
+        drop((frame, luminance));
         let mut mask = Plane::new(
-            self.width,
-            self.height,
-            (0..self.width * self.height)
+            w,
+            h,
+            (0..w * h)
+                .into_par_iter()
                 .map(|i| f32::from(u8::from(valid.is_none_or(|v| v[i]))))
                 .collect(),
         );
-        let (levels, top) = laplacian(&root, self.levels);
-        for (l, level) in levels.iter().enumerate() {
-            let energy = salience(level, self.options.salience_radius);
-            for i in 0..level.data.len() {
-                // A coarse coefficient needs data under all of its support.
-                if mask.data[i] < 0.999 {
-                    continue;
-                }
-                if energy[i] > self.best_salience[l][i] {
-                    self.best_salience[l][i] = energy[i];
-                    self.best[l].data[i] = level.data[i];
-                }
-                self.sums[l][i] += level.data[i];
-                self.counts[l][i] += 1.0;
-            }
+        // Level by level, so only one level of the frame exists at a time.
+        let mut current = root;
+        for l in 0..self.levels {
+            let (level, coarse) = split(current);
+            let energy = salience(&level, self.options.salience_radius);
+            (
+                &mut self.best_salience[l],
+                &mut self.best[l].data,
+                &mut self.sums[l],
+                &mut self.counts[l],
+                &level.data,
+                &energy,
+                &mask.data,
+            )
+                .into_par_iter()
+                .for_each(
+                    |(best_salience, best, sum, count, &value, &energy, &mask)| {
+                        // A coarse coefficient needs data under all of its support.
+                        if mask < 0.999 {
+                            return;
+                        }
+                        if energy > *best_salience {
+                            *best_salience = energy;
+                            *best = value;
+                        }
+                        *sum += value;
+                        *count = count.saturating_add(1);
+                    },
+                );
             mask = mask.downsample();
+            current = coarse;
         }
-        for i in 0..top.data.len() {
-            if mask.data[i] >= 0.999 {
-                self.residual[i] += top.data[i];
-                self.residual_count[i] += 1.0;
-            }
-        }
+        (
+            &mut self.residual,
+            &mut self.residual_count,
+            &current.data,
+            &mask.data,
+        )
+            .into_par_iter()
+            .for_each(|(residual, count, &value, &mask)| {
+                if mask >= 0.999 {
+                    *residual += value;
+                    *count += 1.0;
+                }
+            });
+    }
+
+    /// Adds a frame's colors (as ratios to its luminance, weighted by focus)
+    /// and the range of its root luminance.
+    fn add_color(
+        &mut self,
+        frame: &Image,
+        valid: Option<&[bool]>,
+        luminance: &Plane,
+        root: &Plane,
+    ) {
         let weights = weights(
-            frame,
+            luminance,
             valid,
             &self.options.color.focus,
             self.options.color.smoothing,
             self.options.color.power,
         );
-        for i in 0..self.width * self.height {
-            if valid.is_some_and(|v| !v[i]) {
-                continue;
-            }
-            self.low[i] = self.low[i].min(root.data[i]);
-            self.high[i] = self.high[i].max(root.data[i]);
-            let y = luminance.data[i].max(0.0) + RATIO_EPSILON;
-            for (c, ratio) in self.ratios.iter_mut().enumerate() {
-                ratio[i] += weights[i] * (frame.plane(c)[i].max(0.0) + RATIO_EPSILON) / y;
-            }
-            self.total[i] += weights[i];
+        let covered = |i: usize| valid.is_none_or(|v| v[i]);
+        (&mut self.low, &mut self.high, &mut self.total)
+            .into_par_iter()
+            .enumerate()
+            .for_each(|(i, (low, high, total))| {
+                if covered(i) {
+                    *low = low.min(root.data[i]);
+                    *high = high.max(root.data[i]);
+                    *total += weights[i];
+                }
+            });
+        for (c, ratio) in self.ratios.iter_mut().enumerate() {
+            let plane = frame.plane(c);
+            ratio.par_iter_mut().enumerate().for_each(|(i, ratio)| {
+                if covered(i) {
+                    let y = luminance.data[i].max(0.0) + RATIO_EPSILON;
+                    *ratio += weights[i] * (plane[i].max(0.0) + RATIO_EPSILON) / y;
+                }
+            });
         }
     }
 
@@ -279,36 +352,56 @@ impl PyramidFusion {
             .map(|(s, &n)| if n > 0.0 { s / n } else { 0.0 })
             .collect();
         let mut current = Plane::new(w, h, residual);
-        for l in (0..self.levels).rev() {
-            let best = &self.best[l];
+        // Coarsest first; each level's state is freed once it is used.
+        let levels = self
+            .best
+            .into_iter()
+            .zip(self.best_salience)
+            .zip(self.sums)
+            .zip(self.counts)
+            .zip(self.thresholds);
+        for ((((best, salience), sums), counts), threshold) in levels.rev() {
             let mut up = expand(&current, best.width, best.height);
-            for i in 0..up.data.len() {
-                let coefficient = if self.best_salience[l][i] >= self.thresholds[l] {
-                    best.data[i]
-                } else if self.counts[l][i] > 0.0 {
-                    self.sums[l][i] / self.counts[l][i]
-                } else {
-                    0.0
-                };
-                up.data[i] += coefficient;
-            }
+            (&mut up.data, &best.data, &salience, &sums, &counts)
+                .into_par_iter()
+                .for_each(|(value, &best, &salience, &sum, &count)| {
+                    let coefficient = if salience >= threshold {
+                        best
+                    } else if count > 0 {
+                        sum / f32::from(count)
+                    } else {
+                        0.0
+                    };
+                    *value += coefficient;
+                });
             current = up;
         }
-        let planes = (0..self.channels)
-            .map(|c| {
-                (0..self.width * self.height)
-                    .map(|i| {
-                        if self.total[i] <= 0.0 {
-                            return 0.0;
-                        }
-                        let mut root = current.data[i].max(0.0);
-                        if self.options.contrast_limit {
-                            root = root.clamp(self.low[i], self.high[i]);
-                        }
-                        let y = root * root + RATIO_EPSILON;
-                        (y * self.ratios[c][i] / self.total[i] - RATIO_EPSILON).max(0.0)
-                    })
-                    .collect()
+        // The fused luminance, kept within the frames' range if asked.
+        let contrast_limit = self.options.contrast_limit;
+        (&mut current.data, &self.low, &self.high)
+            .into_par_iter()
+            .for_each(|(value, &low, &high)| {
+                let mut root = value.max(0.0);
+                if contrast_limit {
+                    root = root.clamp(low, high);
+                }
+                *value = root * root + RATIO_EPSILON;
+            });
+        let total = self.total;
+        let planes = self
+            .ratios
+            .into_iter()
+            .map(|mut ratio| {
+                (&mut ratio, &current.data, &total)
+                    .into_par_iter()
+                    .for_each(|(value, &y, &total)| {
+                        *value = if total <= 0.0 {
+                            0.0
+                        } else {
+                            (y * *value / total - RATIO_EPSILON).max(0.0)
+                        };
+                    });
+                ratio
             })
             .collect();
         Image::from_planes(self.width, self.height, planes).expect("planes of the frame size")

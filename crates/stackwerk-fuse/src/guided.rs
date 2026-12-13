@@ -2,7 +2,9 @@
 //! IEEE PAMI 35(6), 2013): an edge-preserving smoothing of `p` that follows
 //! the edges of a guide image `I`, built from box filters only.
 
-use crate::filters::box_blur;
+use rayon::prelude::*;
+
+use crate::filters::box_blur_owned;
 
 /// Filters `p` with guide `guide` over windows of radius `radius`;
 /// `epsilon` sets how strong an edge of the guide must be to be kept.
@@ -15,24 +17,36 @@ pub fn guided_filter(
     radius: usize,
     epsilon: f32,
 ) -> Vec<f32> {
-    let mean = |data: &[f32]| box_blur(data, width, height, radius);
-    let product = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).collect::<Vec<f32>>();
-    let mean_i = mean(guide);
-    let mean_p = mean(p);
-    let corr_ii = mean(&product(guide, guide));
-    let corr_ip = mean(&product(guide, p));
-    let mut a = vec![0.0f32; guide.len()];
-    let mut b = vec![0.0f32; guide.len()];
-    for i in 0..guide.len() {
-        let variance = corr_ii[i] - mean_i[i] * mean_i[i];
-        let covariance = corr_ip[i] - mean_i[i] * mean_p[i];
-        a[i] = covariance / (variance + epsilon);
-        b[i] = mean_p[i] - a[i] * mean_i[i];
-    }
-    let (mean_a, mean_b) = (mean(&a), mean(&b));
-    (0..guide.len())
-        .map(|i| mean_a[i] * guide[i] + mean_b[i])
-        .collect()
+    let mean = |data: Vec<f32>| box_blur_owned(data, width, height, radius);
+    let product =
+        |a: &[f32], b: &[f32]| -> Vec<f32> { a.par_iter().zip(b).map(|(x, y)| x * y).collect() };
+    let mean_i = mean(guide.to_vec());
+    let mut mean_p = mean(p.to_vec());
+    // The local linear model q = a·I + b: a in place of the correlation of
+    // I and p, b in place of the mean of p.
+    let mut variance = mean(product(guide, guide));
+    variance
+        .par_iter_mut()
+        .zip(&mean_i)
+        .for_each(|(v, &m)| *v -= m * m);
+    let mut a = mean(product(guide, p));
+    (&mut a, &variance, &mean_i, &mean_p)
+        .into_par_iter()
+        .for_each(|(a, &variance, &mean_i, &mean_p)| {
+            let covariance = *a - mean_i * mean_p;
+            *a = covariance / (variance + epsilon);
+        });
+    drop(variance);
+    (&mut mean_p, &a, &mean_i)
+        .into_par_iter()
+        .for_each(|(b, &a, &mean_i)| *b -= a * mean_i);
+    drop(mean_i);
+    let mut out = mean(a);
+    let mean_b = mean(mean_p);
+    (&mut out, guide, &mean_b)
+        .into_par_iter()
+        .for_each(|(q, &guide, &b)| *q = *q * guide + b);
+    out
 }
 
 #[cfg(test)]

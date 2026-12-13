@@ -44,7 +44,7 @@ describe('JobRunner', () => {
     ]);
     const clock = fakeTimer();
     const post = vi.fn();
-    const runner = new JobRunner(fake.engine, post, clock.timer, 50);
+    const runner = new JobRunner(fake.engine, post, {}, clock.timer, 50);
     expect(
       runner.handle({ type: 'job.start', job: 1, method: 'stack.import', params: { a: 1 } }),
     ).toBe(true);
@@ -71,11 +71,11 @@ describe('JobRunner', () => {
   it('shares one timer, cancels jobs and ignores other messages', () => {
     const fake = fakeEngine(['{"events":[],"done":false}', '{"events":[],"done":false}']);
     const clock = fakeTimer();
-    const runner = new JobRunner(fake.engine, vi.fn(), clock.timer);
+    const runner = new JobRunner(fake.engine, vi.fn(), {}, clock.timer);
     runner.handle({ type: 'job.start', job: 1, method: 'a' });
     runner.handle({ type: 'job.start', job: 2, method: 'b' });
     expect(clock.start).toHaveBeenCalledTimes(1);
-    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"b","params":null}');
+    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"b","params":{}}');
     expect(runner.handle({ type: 'job.cancel', job: 2 })).toBe(true);
     expect(fake.jobCancel).toHaveBeenCalledWith(11);
     expect(runner.handle({ type: 'job.cancel', job: 99 })).toBe(true);
@@ -84,6 +84,23 @@ describe('JobRunner', () => {
     runner.dispose();
     expect(fake.jobCancel).toHaveBeenCalledTimes(3);
     expect(clock.running()).toBe(false);
+  });
+
+  it('adds default parameters that a job does not set', () => {
+    const fake = fakeEngine([]);
+    const runner = new JobRunner(fake.engine, vi.fn(), { memoryBudget: 7 }, fakeTimer().timer);
+    runner.handle({ type: 'job.start', job: 1, method: 'a', params: { x: 1 } });
+    expect(fake.jobStart).toHaveBeenLastCalledWith(
+      '{"method":"a","params":{"memoryBudget":7,"x":1}}',
+    );
+    runner.handle({ type: 'job.start', job: 2, method: 'b', params: { memoryBudget: 3 } });
+    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"b","params":{"memoryBudget":3}}');
+    runner.handle({ type: 'job.start', job: 3, method: 'c', params: null });
+    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"c","params":{"memoryBudget":7}}');
+    runner.handle({ type: 'job.start', job: 4, method: 'd', params: [1] });
+    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"d","params":[1]}');
+    runner.handle({ type: 'job.start', job: 5, method: 'e', params: 2 });
+    expect(fake.jobStart).toHaveBeenLastCalledWith('{"method":"e","params":2}');
   });
 
   it('uses the system timer by default', () => {

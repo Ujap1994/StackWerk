@@ -201,6 +201,12 @@ Measured in M3: aligning and fusing the reference stack with `stackwerk stack`
 **293 s / 5.5 GB** (Pyramid) and **319 s / 5.0 GB** (Depth Map, which reads
 the frames once more). Decoding alone is about half of it; both the time and
 the memory budget are M5 work (tiles, parallel decoding, GPU).
+Measured in M5 with one streaming pass (frames decoded ahead in the
+background, parallel filters, fusion, color conversion and TIFF
+compression; CPU only, default memory budget of 4 GiB, including the 16-bit
+TIFF export): **105 s / 3.4 GB** (Weighted), **144 s / 4.0 GB** (Pyramid) and
+**149 s / 3.8 GB** (Depth Map), peak resident memory. One frame costs about
+4.4 CPU seconds; decoding, alignment and resampling are now the larger part.
 
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
@@ -464,11 +470,11 @@ Goal: the maintainer stacks real photos in the installed app.
 
 Goal: meet the budgets in §6 with bounded memory on any stack size.
 
-- [ ] End-to-end streaming tile pipeline with a memory budget (default
+- [x] End-to-end streaming tile pipeline with a memory budget (default
       configurable, for example 25 % of RAM); prefetch and parallel decode.
 - [ ] GPU backend (wgpu, WGSL) for warping, pyramids, focus measures and
       blending; automatic CPU fallback; CPU/GPU parity tests.
-- [ ] CPU path: rayon, SIMD, cache-friendly tiling.
+- [x] CPU path: rayon, SIMD, cache-friendly tiling.
 - [ ] Proxy preview ≤ 1 s with progressive refinement to full resolution.
 - [ ] Disk cache for decoded and aligned frames (size limit, auto cleanup).
 - [ ] Measure on the reference machine and the CI runners; write the final

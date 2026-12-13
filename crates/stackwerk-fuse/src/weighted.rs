@@ -2,10 +2,11 @@
 //! weight that grows steeply with its focus. Where no frame carries detail
 //! (flat areas), the frames are averaged, which also lowers the noise.
 
+use rayon::prelude::*;
 use stackwerk_align::Plane;
 use stackwerk_core::Image;
 
-use crate::filters::gaussian_blur;
+use crate::filters::gaussian_blur_owned;
 use crate::focus::{FocusOptions, focus_map};
 
 /// Options of the Weighted method.
@@ -32,30 +33,32 @@ impl Default for WeightedOptions {
 /// A typical focus value of a sharp edge in linear light.
 const FOCUS_SCALE: f32 = 1e-3;
 
-/// A frame's weights: smoothed focus to the power, zero where it has no data.
+/// A frame's weights from its luminance: smoothed focus to the power, zero
+/// where it has no data.
 pub(crate) fn weights(
-    frame: &Image,
+    luminance: &Plane,
     valid: Option<&[bool]>,
     focus: &FocusOptions,
     smoothing: f32,
     power: f32,
 ) -> Vec<f32> {
-    let (w, h) = (frame.width(), frame.height());
-    let smoothed = gaussian_blur(&focus_map(&Plane::luminance(frame), focus), w, h, smoothing);
-    smoothed
-        .iter()
-        .enumerate()
-        .map(|(i, &f)| {
-            if valid.is_some_and(|v| !v[i]) {
-                0.0
-            } else {
-                // The same scale for every frame keeps them comparable and the
-                // powers within f32; a tiny floor makes areas without detail
-                // an average of all frames.
-                (f / FOCUS_SCALE).powf(power) + 1e-30
-            }
-        })
-        .collect()
+    let (w, h) = (luminance.width, luminance.height);
+    let mut weights = gaussian_blur_owned(focus_map(luminance, focus), w, h, smoothing);
+    // Whole powers (the usual case) by multiplication.
+    #[allow(clippy::cast_possible_truncation)] // a whole number
+    let whole = (power.fract() == 0.0).then_some(power as i32);
+    weights.par_iter_mut().enumerate().for_each(|(i, value)| {
+        *value = if valid.is_some_and(|v| !v[i]) {
+            0.0
+        } else {
+            // The same scale for every frame keeps them comparable and the
+            // powers within f32; a tiny floor makes areas without detail
+            // an average of all frames.
+            let scaled = *value / FOCUS_SCALE;
+            whole.map_or_else(|| scaled.powf(power), |n| scaled.powi(n)) + 1e-30
+        };
+    });
+    weights
 }
 
 /// Weighted fusion of frames added one after the other.
@@ -93,20 +96,22 @@ impl WeightedFusion {
             "frame size"
         );
         let weights = weights(
-            frame,
+            &Plane::luminance(frame),
             valid,
             &self.options.focus,
             self.options.smoothing,
             self.options.power,
         );
         for (c, sum) in self.sums.iter_mut().enumerate() {
-            for ((s, &v), &w) in sum.iter_mut().zip(frame.plane(c)).zip(&weights) {
-                *s += w * v;
-            }
+            sum.par_iter_mut()
+                .zip(frame.plane(c))
+                .zip(&weights)
+                .for_each(|((s, &v), &w)| *s += w * v);
         }
-        for (t, w) in self.total.iter_mut().zip(&weights) {
-            *t += w;
-        }
+        self.total
+            .par_iter_mut()
+            .zip(&weights)
+            .for_each(|(t, &w)| *t += w);
     }
 
     /// The fused image (black where no frame had data).
@@ -120,11 +125,11 @@ impl WeightedFusion {
         let planes = self
             .sums
             .into_iter()
-            .map(|sum| {
-                sum.iter()
-                    .zip(&total)
-                    .map(|(s, &t)| if t > 0.0 { s / t } else { 0.0 })
-                    .collect()
+            .map(|mut sum| {
+                sum.par_iter_mut().zip(&total).for_each(|(s, &t)| {
+                    *s = if t > 0.0 { *s / t } else { 0.0 };
+                });
+                sum
             })
             .collect();
         Image::from_planes(self.width, self.height, planes).expect("planes of the frame size")
@@ -174,6 +179,19 @@ mod tests {
             let value = result.get(0, x, 8);
             assert!(!(0.35..=0.65).contains(&value), "x {x}: {value}");
         }
+    }
+
+    #[test]
+    fn whole_and_fractional_powers_agree() {
+        let luminance = Plane::luminance(&frame(true));
+        let focus = plain().focus;
+        let at = |power: f32| weights(&luminance, None, &focus, 1.0, power);
+        // A fractional power lies between its whole neighbors.
+        let (three, fractional, four) = (at(3.0), at(3.5), at(4.0));
+        let i = 8 * 32 + 5;
+        assert!(three[i] > 1.0, "{}", three[i]);
+        assert!(three[i] < fractional[i]);
+        assert!(fractional[i] < four[i]);
     }
 
     #[test]

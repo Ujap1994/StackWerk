@@ -9,8 +9,10 @@
 mod delta_e;
 
 use lcms2::{
-    CIExyY, CIExyYTRIPLE, GlobalContext, Intent, PixelFormat, Profile, ToneCurve, Transform,
+    CIExyY, CIExyYTRIPLE, DisallowCache, Flags, GlobalContext, Intent, PixelFormat, Profile,
+    ToneCurve, Transform,
 };
+use rayon::prelude::*;
 use stackwerk_core::Image;
 use thiserror::Error;
 
@@ -199,37 +201,70 @@ pub enum OutputProfile {
 }
 
 /// Converts `image` (1 or 3 channels) with an lcms transform.
+/// Pixels per block of a conversion.
+const BLOCK: usize = 1 << 14;
+
+/// Converts between two profiles. Blocks of pixels are converted in
+/// parallel (a transform without cache may be shared between threads; float
+/// transforms do not use the cache anyway), straight from and into planes.
 fn convert(image: &Image, from: &Profile, to: &Profile) -> Result<Image, ColorError> {
     let pixels = image.pixel_count();
     let planes: Vec<Vec<f32>> = if image.channels() == 1 {
-        let transform: Transform<f32, f32> = Transform::new(
-            from,
-            PixelFormat::GRAY_FLT,
-            to,
-            PixelFormat::GRAY_FLT,
-            Intent::RelativeColorimetric,
-        )
-        .map_err(profile_error)?;
+        let transform: Transform<f32, f32, GlobalContext, DisallowCache> =
+            Transform::new_flags_context(
+                GlobalContext::new(),
+                from,
+                PixelFormat::GRAY_FLT,
+                to,
+                PixelFormat::GRAY_FLT,
+                Intent::RelativeColorimetric,
+                Flags::NO_CACHE,
+            )
+            .map_err(profile_error)?;
         let mut out = vec![0.0; pixels];
-        transform.transform_pixels(image.plane(0), &mut out);
+        out.par_chunks_mut(BLOCK)
+            .zip(image.plane(0).par_chunks(BLOCK))
+            .for_each(|(out, input)| transform.transform_pixels(input, out));
         vec![out]
     } else {
-        let transform: Transform<[f32; 3], [f32; 3]> = Transform::new(
-            from,
-            PixelFormat::RGB_FLT,
-            to,
-            PixelFormat::RGB_FLT,
-            Intent::RelativeColorimetric,
+        let transform: Transform<[f32; 3], [f32; 3], GlobalContext, DisallowCache> =
+            Transform::new_flags_context(
+                GlobalContext::new(),
+                from,
+                PixelFormat::RGB_FLT,
+                to,
+                PixelFormat::RGB_FLT,
+                Intent::RelativeColorimetric,
+                Flags::NO_CACHE,
+            )
+            .map_err(profile_error)?;
+        let source = [image.plane(0), image.plane(1), image.plane(2)];
+        let mut out: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0; pixels]);
+        let [r, g, b] = &mut out;
+        (
+            r.par_chunks_mut(BLOCK),
+            g.par_chunks_mut(BLOCK),
+            b.par_chunks_mut(BLOCK),
         )
-        .map_err(profile_error)?;
-        let input: Vec<[f32; 3]> = (0..pixels)
-            .map(|i| [image.plane(0)[i], image.plane(1)[i], image.plane(2)[i]])
-            .collect();
-        let mut out = vec![[0.0; 3]; pixels];
-        transform.transform_pixels(&input, &mut out);
-        (0..3)
-            .map(|c| out.iter().map(|rgb| rgb[c]).collect())
-            .collect()
+            .into_par_iter()
+            .enumerate()
+            .for_each_init(
+                || (Vec::with_capacity(BLOCK), vec![[0.0; 3]; BLOCK]),
+                |(input, output), (block, (r, g, b))| {
+                    let start = block * BLOCK;
+                    input.clear();
+                    input.extend(
+                        (start..start + r.len())
+                            .map(|i| [source[0][i], source[1][i], source[2][i]]),
+                    );
+                    let output = &mut output[..r.len()];
+                    transform.transform_pixels(input, output);
+                    for (j, rgb) in output.iter().enumerate() {
+                        (r[j], g[j], b[j]) = (rgb[0], rgb[1], rgb[2]);
+                    }
+                },
+            );
+        out.into()
     };
     Ok(Image::from_planes(image.width(), image.height(), planes).expect("same size as the input"))
 }
@@ -271,6 +306,20 @@ pub fn to_working(image: &Image, source: &SourceProfile) -> Result<Image, ColorE
             convert(image, &srgb, &working)
         }
     }
+}
+
+/// As [`to_working`], but takes the frame: a frame that is already in the
+/// working space is returned as it is, without a copy.
+///
+/// # Errors
+///
+/// As [`to_working`].
+pub fn into_working(image: Image, source: &SourceProfile) -> Result<Image, ColorError> {
+    if matches!(source, SourceProfile::LinearRec2020) {
+        check_channels(&image)?;
+        return Ok(image);
+    }
+    to_working(&image, source)
 }
 
 /// Converts a working-space image to the output space. Returns the converted
@@ -450,6 +499,14 @@ mod tests {
             to_working(&image, &SourceProfile::LinearRec2020).unwrap(),
             image
         );
+        assert_eq!(
+            into_working(image.clone(), &SourceProfile::LinearRec2020).unwrap(),
+            image
+        );
+        assert_eq!(
+            into_working(image.clone(), &SourceProfile::AssumedSrgb).unwrap(),
+            assumed
+        );
         let (same, icc) =
             from_working(&image, &OutputProfile::Space(ColorSpace::LinearRec2020)).unwrap();
         assert_eq!(same, image);
@@ -509,6 +566,10 @@ mod tests {
         let two = Image::new(1, 1, 2).unwrap();
         assert_eq!(
             to_working(&two, &SourceProfile::AssumedSrgb),
+            Err(ColorError::Channels(2))
+        );
+        assert_eq!(
+            into_working(two.clone(), &SourceProfile::LinearRec2020),
             Err(ColorError::Channels(2))
         );
         assert!(from_working(&two, &OutputProfile::Space(ColorSpace::Srgb)).is_err());

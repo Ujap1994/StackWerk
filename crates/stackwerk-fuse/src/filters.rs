@@ -7,46 +7,84 @@
 
 use rayon::prelude::*;
 
-/// Mean over each row's window `[x − r, x + r]`, clipped at the border.
-fn box_rows(data: &[f32], width: usize, radius: usize) -> Vec<f32> {
-    let mut out = vec![0.0f32; data.len()];
-    out.par_chunks_mut(width)
-        .zip(data.par_chunks(width))
-        .for_each(|(target, row)| {
-            let mut prefix = vec![0.0f64; width + 1];
+/// Rows per band of the vertical pass.
+const BAND: usize = 64;
+
+/// Horizontal box blur of every row in place (window clamped to the row),
+/// from prefix sums in f64.
+fn box_rows(data: &mut [f32], width: usize, radius: usize) {
+    data.par_chunks_mut(width).for_each_init(
+        || vec![0.0f64; width + 1],
+        |prefix, row| {
             for (x, value) in row.iter().enumerate() {
                 prefix[x + 1] = prefix[x] + f64::from(*value);
             }
-            for (x, value) in target.iter_mut().enumerate() {
+            for (x, value) in row.iter_mut().enumerate() {
                 let (a, b) = (x.saturating_sub(radius), (x + radius + 1).min(width));
                 *value = ((prefix[b] - prefix[a]) / (b - a) as f64) as f32;
             }
-        });
-    out
+        },
+    );
 }
 
-/// The transposed `width × height` plane.
-fn transpose(data: &[f32], width: usize, height: usize) -> Vec<f32> {
+/// Vertical box blur (window clamped to the column). Bands of rows run in
+/// parallel; within a band, two running column sums in f64 give the window
+/// of each row, so the rows are read in order and no transpose is needed.
+fn box_columns(data: &[f32], width: usize, height: usize, radius: usize) -> Vec<f32> {
     let mut out = vec![0.0f32; data.len()];
-    out.par_chunks_mut(height)
+    let add = |sums: &mut [f64], y: usize| {
+        for (sum, value) in sums.iter_mut().zip(&data[y * width..(y + 1) * width]) {
+            *sum += f64::from(*value);
+        }
+    };
+    out.par_chunks_mut(BAND * width)
         .enumerate()
-        .for_each(|(x, column)| {
-            for (y, value) in column.iter_mut().enumerate() {
-                *value = data[y * width + x];
+        .for_each(|(band, target)| {
+            let first = band * BAND;
+            // `below` sums the rows from `start` up to the window, `upto`
+            // up to its end; their difference is the window.
+            let start = first.saturating_sub(radius);
+            let (mut below, mut upto) = (vec![0.0f64; width], vec![0.0f64; width]);
+            let (mut a, mut b) = (start, start);
+            for (i, line) in target.chunks_exact_mut(width).enumerate() {
+                let y = first + i;
+                while b < (y + radius + 1).min(height) {
+                    add(&mut upto, b);
+                    b += 1;
+                }
+                while a < y.saturating_sub(radius) {
+                    add(&mut below, a);
+                    a += 1;
+                }
+                let count = (b - a) as f64;
+                for ((value, high), low) in line.iter_mut().zip(&upto).zip(&below) {
+                    *value = ((high - low) / count) as f32;
+                }
             }
         });
     out
 }
 
-/// Mean over a `(2r + 1)²` window, clipped at the border.
+/// Box blur of a plane the caller gives up: the rows are blurred in place,
+/// the columns into one new plane.
+pub(crate) fn box_blur_owned(
+    mut data: Vec<f32>,
+    width: usize,
+    height: usize,
+    radius: usize,
+) -> Vec<f32> {
+    if radius == 0 || data.is_empty() {
+        return data;
+    }
+    box_rows(&mut data, width, radius);
+    box_columns(&data, width, height, radius)
+}
+
+/// Box blur with a square window of `2 · radius + 1` pixels, clamped at the
+/// borders (the mean of the pixels inside the image).
 #[must_use]
 pub fn box_blur(data: &[f32], width: usize, height: usize, radius: usize) -> Vec<f32> {
-    if radius == 0 || data.is_empty() {
-        return data.to_vec();
-    }
-    let rows = box_rows(data, width, radius);
-    let columns = box_rows(&transpose(&rows, width, height), height, radius);
-    transpose(&columns, height, width)
+    box_blur_owned(data.to_vec(), width, height, radius)
 }
 
 /// Radii of the three box passes whose combined variance is `sigma²`.
@@ -73,11 +111,19 @@ fn box_radii(sigma: f32) -> [usize; 3] {
 /// σ / 3: plenty for weights and focus maps).
 #[must_use]
 pub fn gaussian_blur(data: &[f32], width: usize, height: usize, sigma: f32) -> Vec<f32> {
-    let mut out = data.to_vec();
-    for radius in box_radii(sigma) {
-        out = box_blur(&out, width, height, radius);
-    }
-    out
+    gaussian_blur_owned(data.to_vec(), width, height, sigma)
+}
+
+/// [`gaussian_blur`] of a plane the caller gives up (no copy of it).
+pub(crate) fn gaussian_blur_owned(
+    data: Vec<f32>,
+    width: usize,
+    height: usize,
+    sigma: f32,
+) -> Vec<f32> {
+    box_radii(sigma).into_iter().fold(data, |out, radius| {
+        box_blur_owned(out, width, height, radius)
+    })
 }
 
 #[cfg(test)]
@@ -92,6 +138,36 @@ mod tests {
         assert!((blurred[0] - 2.5).abs() < 1e-6);
         assert_eq!(box_blur(&data, 4, 3, 0), data);
         assert_eq!(box_blur(&[], 0, 0, 2), Vec::<f32>::new());
+    }
+
+    #[test]
+    fn box_blur_matches_the_window_mean_across_bands() {
+        // Taller than a band, with radii up to beyond the image.
+        let (w, h) = (7, 3 * BAND + 5);
+        let data: Vec<f32> = (0..w * h)
+            .map(|i| ((i * 7919) % 113) as f32 / 17.0)
+            .collect();
+        for radius in [1, 2, 9, BAND + 3, 2 * h] {
+            let blurred = box_blur(&data, w, h, radius);
+            for y in 0..h {
+                for x in 0..w {
+                    let (ys, ye) = (y.saturating_sub(radius), (y + radius + 1).min(h));
+                    let (xs, xe) = (x.saturating_sub(radius), (x + radius + 1).min(w));
+                    let mut sum = 0.0f64;
+                    for yy in ys..ye {
+                        for xx in xs..xe {
+                            sum += f64::from(data[yy * w + xx]);
+                        }
+                    }
+                    let mean = sum / ((ye - ys) * (xe - xs)) as f64;
+                    let value = f64::from(blurred[y * w + x]);
+                    assert!(
+                        (value - mean).abs() < 1e-5,
+                        "{radius} ({x}, {y}): {value} {mean}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

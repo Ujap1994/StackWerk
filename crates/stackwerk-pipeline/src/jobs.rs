@@ -22,6 +22,7 @@ use crate::PipelineError;
 use crate::demo::write_demo_stack;
 use crate::export::{ExportRequest, export, export_depth, preview};
 use crate::import::import;
+use crate::memory::DEFAULT_MEMORY_BUDGET;
 use crate::observer::{Observer, Stage};
 use crate::stack::{StackRequest, StackResult, method_name, stack};
 
@@ -328,6 +329,9 @@ fn render(
         depth_map: params["depthMap"].as_bool().unwrap_or(false),
         crop: params["crop"].as_bool().unwrap_or(true),
         decode: DecodeOptions::default(),
+        memory_budget: params["memoryBudget"]
+            .as_u64()
+            .unwrap_or(DEFAULT_MEMORY_BUDGET),
     };
     let result = stack(&request, job)?;
     let frames: Vec<Value> = result

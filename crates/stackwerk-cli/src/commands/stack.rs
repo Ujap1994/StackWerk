@@ -92,8 +92,24 @@ pub(crate) struct StackArgs {
     /// Remove GPS position, serial numbers and owner names from the metadata.
     #[arg(long)]
     strip_personal: bool,
+    /// Memory the stacking may use, in GiB: more lets it decode frames ahead.
+    #[arg(long, default_value = "4", value_parser = gibibytes)]
+    memory: u64,
     #[command(flatten)]
     raw: RawArgs,
+}
+
+/// A size in GiB, in bytes.
+fn gibibytes(text: &str) -> Result<u64, String> {
+    let value: f64 = text
+        .parse()
+        .map_err(|_| format!("{text:?} is not a number"))?;
+    if (f64::MIN_POSITIVE..1e6).contains(&value) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // positive, in range
+        Ok((value * f64::from(1u32 << 30)) as u64)
+    } else {
+        Err(format!("{text} GiB is not a usable memory budget"))
+    }
 }
 
 /// The fusion settings: preset, then explicit overrides.
@@ -135,6 +151,7 @@ pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError>
         depth_map: args.depth_map.is_some(),
         crop: !args.keep_borders,
         decode: args.raw.decode_options(),
+        memory_budget: args.memory,
     };
     let result = stack(&request, &Silent)?;
     out.write_all(summary(&result.alignment, &args.inputs).as_bytes())?;

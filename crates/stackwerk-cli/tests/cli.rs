@@ -602,7 +602,14 @@ fn stack_presets_and_formats() {
             "--subsampling",
             "420",
         ],
-        vec!["--preset", "product", "-o", dng.to_str().unwrap()],
+        vec![
+            "--preset",
+            "product",
+            "-o",
+            dng.to_str().unwrap(),
+            "--memory",
+            "0.5",
+        ],
         vec![
             "--preset",
             "minerals",
@@ -631,6 +638,13 @@ fn stack_errors() {
     let files = stack_files(dir.path(), 2);
     let (code, _, err) = stackwerk(&["stack", &files[0], &files[1], "-o", "result.bmp"]);
     assert_eq!(code, EXIT_USAGE, "{err}");
+    for memory in ["0", "lots"] {
+        let (code, _, err) = stackwerk(&[
+            "stack", &files[0], &files[1], "-o", "out.tif", "--memory", memory,
+        ]);
+        assert_eq!(code, EXIT_USAGE, "{memory}: {err}");
+        assert!(err.contains(memory), "{err}");
+    }
     let gray: Vec<String> = (0..2)
         .map(|i| {
             let path = dir.path().join(format!("gray{i}.tif"));

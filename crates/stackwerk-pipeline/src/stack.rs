@@ -1,16 +1,20 @@
 //! Alignment and fusion of a whole stack.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
+use rayon::prelude::*;
+use stackwerk_align::FrameSummary;
 use stackwerk_align::{
-    AlignOptions, Aligner, Interpolation, StackAlignment, Warped, finish, order_frames,
-    reference_position, summarize, warp_frame,
+    AlignOptions, Aligner, FrameAlignment, FrameOrder, Interpolation, StackAlignment, Warped,
+    finish, order_frames, reference_position, summarize, warp_frame,
 };
 use stackwerk_core::{Image, Rect};
 use stackwerk_fuse::{DepthMapFusion, Method, PyramidFusion, Settings, WeightedFusion};
-use stackwerk_io::{DecodeOptions, RawOptions, SourceInfo, subject_distance};
+use stackwerk_io::{DecodeOptions, Format, RawOptions, SourceInfo, subject_distance};
 
 use crate::load::load;
+use crate::memory::{self, DEFAULT_MEMORY_BUDGET};
 use crate::observer::{Observer, Stage, check};
 use crate::{PipelineError, Result};
 
@@ -22,6 +26,66 @@ pub fn method_name(method: Method) -> &'static str {
         Method::Pyramid => "pyramid",
         Method::Weighted => "weighted",
     }
+}
+
+/// The sharpness summary of a frame decoded for ordering, the pixels of
+/// that preview and the pixels of the full frame.
+fn preview_summary(path: &Path, preview: DecodeOptions) -> Result<(FrameSummary, u64, u64)> {
+    let (image, info) = load(path, preview)?;
+    let summary = summarize(&image, info.exif.as_deref().and_then(subject_distance));
+    let pixels = image.pixel_count() as u64;
+    // RAW files are decoded at half size for ordering: four times the pixels.
+    let full = pixels << (2 * u32::from(info.format == Format::Raw));
+    Ok((summary, pixels, full))
+}
+
+/// The order of the frames, the position of the reference and the pixels of
+/// a full frame: a quick pass with RAW files at half size, several frames at
+/// a time as the memory budget allows.
+fn order_pass(
+    inputs: &[PathBuf],
+    options: &AlignOptions,
+    decode: DecodeOptions,
+    budget: u64,
+    observer: &dyn Observer,
+) -> Result<(FrameOrder, usize, u64)> {
+    let Some((first, rest)) = inputs.split_first() else {
+        return Err(PipelineError::Invalid(
+            "a stack needs at least one frame".into(),
+        ));
+    };
+    let count = inputs.len();
+    let preview = DecodeOptions {
+        raw: RawOptions {
+            half_size: true,
+            ..decode.raw
+        },
+    };
+    check(observer)?;
+    let (summary, preview_pixels, pixels) = preview_summary(first, preview)?;
+    observer.progress(Stage::Order, 1, count);
+    let done = Mutex::new(1);
+    let threads = memory::preview_decoders(budget, preview_pixels, rayon::current_num_threads());
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .expect("threads for the ordering pass");
+    let others: Vec<FrameSummary> = pool.install(|| {
+        rest.par_iter()
+            .map(|path| {
+                check(observer)?;
+                let (summary, ..) = preview_summary(path, preview)?;
+                let mut done = done.lock().expect("progress lock");
+                *done += 1;
+                observer.progress(Stage::Order, *done, count);
+                Ok(summary)
+            })
+            .collect::<Result<_>>()
+    })?;
+    let summaries: Vec<FrameSummary> = std::iter::once(summary).chain(others).collect();
+    let order = order_frames(&summaries, &options.order)?;
+    let position = reference_position(&order, &summaries, options.reference);
+    Ok((order, position, pixels))
 }
 
 /// Puts the frames in order and aligns them: a quick pass (RAW files at half
@@ -37,30 +101,9 @@ pub fn align(
     decode: DecodeOptions,
     observer: &dyn Observer,
 ) -> Result<StackAlignment> {
-    if inputs.is_empty() {
-        return Err(PipelineError::Invalid(
-            "a stack needs at least one frame".into(),
-        ));
-    }
+    let (order, position, _) =
+        order_pass(inputs, options, decode, DEFAULT_MEMORY_BUDGET, observer)?;
     let count = inputs.len();
-    let preview = DecodeOptions {
-        raw: RawOptions {
-            half_size: true,
-            ..decode.raw
-        },
-    };
-    let mut summaries = Vec::with_capacity(count);
-    for (i, path) in inputs.iter().enumerate() {
-        check(observer)?;
-        let (image, info) = load(path, preview)?;
-        summaries.push(summarize(
-            &image,
-            info.exif.as_deref().and_then(subject_distance),
-        ));
-        observer.progress(Stage::Order, i + 1, count);
-    }
-    let order = order_frames(&summaries, &options.order)?;
-    let position = reference_position(&order, &summaries, options.reference);
     let first = order.order[position];
     let (reference, _) = load(&inputs[first], decode)?;
     let (width, height) = (reference.width(), reference.height());
@@ -106,6 +149,9 @@ pub struct StackRequest {
     pub crop: bool,
     /// RAW decoding.
     pub decode: DecodeOptions,
+    /// Memory the pipeline may use, in bytes (it decides how many frames are
+    /// decoded at the same time; see [`memory`](crate::memory)).
+    pub memory_budget: u64,
 }
 
 /// A stacked result in the working space.
@@ -141,49 +187,30 @@ enum Fusion {
     Weighted(WeightedFusion),
 }
 
-/// Loads and resamples the frame at `position` (focus order).
-fn frame(
-    request: &StackRequest,
-    alignment: &StackAlignment,
-    position: usize,
-) -> Result<(Warped, SourceInfo)> {
-    let aligned = &alignment.frames[position];
-    let (image, info) = load(&request.inputs[aligned.index], request.decode)?;
-    Ok((warp_frame(&image, aligned, request.interpolation), info))
+/// The fusion of the first pass, plus a depth map when one is wanted but
+/// the method does not make it; both start with the first frame.
+struct Fusing {
+    settings: Settings,
+    want_depth: bool,
+    fusion: Option<Fusion>,
+    depth: Option<DepthMapFusion>,
 }
 
-/// Aligns and fuses a stack.
-///
-/// # Errors
-///
-/// As [`align`], and if cropping is asked for but the frames have no area
-/// in common.
-///
-/// # Panics
-///
-/// Never: a stack has at least one frame and its reference among them.
-pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackResult> {
-    let alignment = align(
-        &request.inputs,
-        &request.alignment,
-        request.decode,
-        observer,
-    )?;
-    let crop = crop_area(request.crop, alignment.crop)?;
-    let settings = request.fusion;
-    let count = alignment.frames.len();
-    let (width, height) = (alignment.width, alignment.height);
-    let mut fusion: Option<Fusion> = None;
-    let mut depth: Option<DepthMapFusion> = None;
-    let mut reference_info = None;
-    for position in 0..count {
-        check(observer)?;
-        let (warped, info) = frame(request, &alignment, position)?;
-        let channels = warped.image.channels();
-        if position == alignment.reference {
-            reference_info = Some(info);
+impl Fusing {
+    /// Adds the resampled frame at focus position `at`.
+    fn add(&mut self, at: usize, warped: Warped) {
+        let Warped { image, valid } = warped;
+        let valid = Some(valid.as_slice());
+        let (width, height, channels) = (image.width(), image.height(), image.channels());
+        let settings = self.settings;
+        if self.want_depth && settings.method != Method::DepthMap {
+            self.depth
+                .get_or_insert_with(|| {
+                    DepthMapFusion::new(width, height, channels, settings.depth_map)
+                })
+                .observe(at, &image, valid);
         }
-        let fusion = fusion.get_or_insert_with(|| match settings.method {
+        let fusion = self.fusion.get_or_insert_with(|| match settings.method {
             Method::DepthMap => Fusion::DepthMap(DepthMapFusion::new(
                 width,
                 height,
@@ -204,36 +231,199 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
             )),
         });
         match fusion {
-            Fusion::DepthMap(f) => f.observe(&warped.image, Some(&warped.valid)),
-            Fusion::Pyramid(f) => f.add(&warped.image, Some(&warped.valid)),
-            Fusion::Weighted(f) => f.add(&warped.image, Some(&warped.valid)),
+            Fusion::DepthMap(f) => f.observe(at, &image, valid),
+            Fusion::Pyramid(f) => f.add_owned(image, valid),
+            Fusion::Weighted(f) => f.add(&image, valid),
         }
-        if request.depth_map && settings.method != Method::DepthMap {
-            depth
-                .get_or_insert_with(|| {
-                    DepthMapFusion::new(width, height, channels, settings.depth_map)
-                })
-                .observe(&warped.image, Some(&warped.valid));
-        }
-        observer.progress(Stage::Fuse, position + 1, count);
     }
-    let (image, depth_image) = match fusion.expect("a stack has at least one frame") {
-        Fusion::DepthMap(mut f) => {
-            f.plan();
-            let depth_image = f.depth_image();
-            for position in 0..count {
-                check(observer)?;
-                let (warped, _) = frame(request, &alignment, position)?;
-                f.compose(position, &warped.image, Some(&warped.valid));
-                observer.progress(Stage::Compose, position + 1, count);
-            }
-            (f.finish(), Some(depth_image))
+}
+
+/// Positions in focus order from the reference outwards: r, r − 1, …, 0,
+/// r + 1, …, n − 1. Each frame's neighbor towards the reference comes right
+/// before it, which chaining and the depth map need.
+fn outwards(position: usize, count: usize) -> Vec<usize> {
+    (0..=position).rev().chain(position + 1..count).collect()
+}
+
+/// Decodes the frames at `positions` (focus order) and hands them to `work`
+/// in that order; stops at the first error or when the observer cancels.
+/// `decoders` background threads decode ahead and take turns, each holding
+/// at most one finished frame; without decoders, decoding and work alternate.
+fn each_frame(
+    inputs: &[PathBuf],
+    order: &FrameOrder,
+    positions: &[usize],
+    decode: DecodeOptions,
+    decoders: usize,
+    observer: &dyn Observer,
+    mut work: impl FnMut(usize, Image, SourceInfo) -> Result<()>,
+) -> Result<()> {
+    let path = |position: usize| &inputs[order.order[position]];
+    if decoders == 0 {
+        for &position in positions {
+            check(observer)?;
+            let (image, info) = load(path(position), decode)?;
+            work(position, image, info)?;
+        }
+        return Ok(());
+    }
+    std::thread::scope(|scope| {
+        let receivers: Vec<_> = (0..decoders)
+            .map(|first| {
+                // A rendezvous channel: a decoder holds one finished frame at most.
+                let (sender, receiver) = std::sync::mpsc::sync_channel(0);
+                scope.spawn(move || {
+                    for &position in positions.iter().skip(first).step_by(decoders) {
+                        let loaded = load(path(position), decode)
+                            .map(|(image, info)| (position, image, info));
+                        let failed = loaded.is_err();
+                        // A dropped receiver (cancellation, error) ends the thread.
+                        if sender.send(loaded).is_err() || failed {
+                            return;
+                        }
+                    }
+                });
+                receiver
+            })
+            .collect();
+        for turn in 0..positions.len() {
+            check(observer)?;
+            let (position, image, info) = receivers[turn % decoders]
+                .recv()
+                .expect("a decoder sends each of its frames or an error")?;
+            work(position, image, info)?;
+        }
+        Ok(())
+    })
+}
+
+/// The second pass of the Depth Map method: plans the depth map and
+/// composes the result from the frames read once more.
+fn compose_pass(
+    mut fusion: DepthMapFusion,
+    request: &StackRequest,
+    alignment: &StackAlignment,
+    sequence: &[usize],
+    decoders: usize,
+    observer: &dyn Observer,
+) -> Result<(Image, Image)> {
+    fusion.plan();
+    let depth_image = fusion.depth_image();
+    let count = sequence.len();
+    let mut composed = 0;
+    each_frame(
+        &request.inputs,
+        &alignment.order,
+        sequence,
+        request.decode,
+        decoders,
+        observer,
+        |at, image, _| {
+            let warped = warp_frame(image, &alignment.frames[at], request.interpolation);
+            fusion.compose(at, &warped.image, Some(&warped.valid));
+            composed += 1;
+            observer.progress(Stage::Compose, composed, count);
+            Ok(())
+        },
+    )?;
+    Ok((fusion.finish(), depth_image))
+}
+
+/// Aligns and fuses a stack. After a quick pass for the order, every frame
+/// is read once (the Depth Map method reads them twice): it is aligned,
+/// resampled and fused right away, while the next frame is being decoded.
+///
+/// # Errors
+///
+/// As [`align`], and if cropping is asked for but the frames have no area
+/// in common.
+///
+/// # Panics
+///
+/// Never: a stack has at least one frame and its reference among them.
+pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackResult> {
+    let budget = request.memory_budget;
+    let (order, position, pixels) = order_pass(
+        &request.inputs,
+        &request.alignment,
+        request.decode,
+        budget,
+        observer,
+    )?;
+    let count = order.order.len();
+    let decoders = memory::decoders(
+        budget,
+        pixels,
+        memory::first_pass(&request.fusion, request.depth_map),
+    );
+    let sequence = outwards(position, count);
+    let settings = request.fusion;
+    let mut aligner: Option<Aligner> = None;
+    let mut frames: Vec<Option<FrameAlignment>> = vec![None; count];
+    let mut fusing = Fusing {
+        settings,
+        want_depth: request.depth_map,
+        fusion: None,
+        depth: None,
+    };
+    let mut reference_info = None;
+    let mut size = (0, 0);
+    let mut done = 0;
+    each_frame(
+        &request.inputs,
+        &order,
+        &sequence,
+        request.decode,
+        decoders,
+        observer,
+        |at, image, info| {
+            let index = order.order[at];
+            let placement = match aligner.as_mut() {
+                None => {
+                    size = (image.width(), image.height());
+                    reference_info = Some(info);
+                    let first = Aligner::new(&image, index, &request.alignment);
+                    let own = first.reference().clone();
+                    aligner = Some(first);
+                    own
+                }
+                Some(running) => {
+                    if at == position + 1 {
+                        running.restart();
+                    }
+                    running.next(&image, index)?
+                }
+            };
+            let warped = warp_frame(image, &placement, request.interpolation);
+            fusing.add(at, warped);
+            frames[at] = Some(placement);
+            done += 1;
+            observer.progress(Stage::Fuse, done, count);
+            Ok(())
+        },
+    )?;
+    // The aligner's frames are not needed any more.
+    drop(aligner);
+    let alignment = finish(
+        size.0,
+        size.1,
+        order,
+        position,
+        frames.into_iter().flatten().collect(),
+    );
+    let crop = crop_area(request.crop, alignment.crop)?;
+    let (image, depth_image) = match fusing.fusion.expect("a stack has at least one frame") {
+        Fusion::DepthMap(f) => {
+            let decoders = memory::decoders(budget, pixels, memory::COMPOSE);
+            let (image, depth_image) =
+                compose_pass(f, request, &alignment, &sequence, decoders, observer)?;
+            (image, Some(depth_image))
         }
         Fusion::Pyramid(f) => (f.finish(), None),
         Fusion::Weighted(f) => (f.finish(), None),
     };
     let depth_image = depth_image.or_else(|| {
-        depth.map(|mut d| {
+        fusing.depth.map(|mut d| {
             d.plan();
             d.depth_image()
         })

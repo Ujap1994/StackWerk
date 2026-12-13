@@ -24,8 +24,8 @@ fn fuse(method: Method, frames: &[Image]) -> Image {
     match method {
         Method::DepthMap => {
             let mut fusion = DepthMapFusion::new(w, h, c, DepthMapOptions::default());
-            for frame in frames {
-                fusion.observe(frame, None);
+            for (k, frame) in frames.iter().enumerate() {
+                fusion.observe(k, frame, None);
             }
             fusion.plan();
             for (k, frame) in frames.iter().enumerate() {

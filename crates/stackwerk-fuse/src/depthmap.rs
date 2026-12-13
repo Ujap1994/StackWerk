@@ -6,11 +6,12 @@
 //! two frames around its depth. Continuous surfaces keep their colors and
 //! contrast because each pixel comes from at most two neighboring frames.
 
+use rayon::prelude::*;
 use stackwerk_align::Plane;
 use stackwerk_core::Image;
 
-use crate::filters::gaussian_blur;
-use crate::focus::{FocusOptions, focus_map};
+use crate::filters::{gaussian_blur, gaussian_blur_owned};
+use crate::focus::{FocusOptions, focus_map, select_rank};
 use crate::guided::guided_filter;
 
 /// Options of the Depth Map method.
@@ -45,17 +46,23 @@ pub struct DepthMapFusion {
     width: usize,
     height: usize,
     channels: usize,
-    seen: usize,
+    /// Number of frames: one more than the highest index observed.
+    count: usize,
     best: Vec<f32>,
     index: Vec<u32>,
     before: Vec<f32>,
     after: Vec<f32>,
-    previous: Vec<f32>,
+    /// The focus map of the frame observed last, and of the first one.
+    previous: Option<(u32, Vec<f32>)>,
+    anchor: Option<(u32, Vec<f32>)>,
     composite: Vec<f32>,
     depth: Vec<f32>,
     sums: Vec<Vec<f32>>,
     total: Vec<f32>,
 }
+
+/// Pixels per chunk of the second pass.
+const CHUNK: usize = 1 << 12;
 
 impl DepthMapFusion {
     /// An empty fusion for frames of this size.
@@ -67,16 +74,17 @@ impl DepthMapFusion {
             width,
             height,
             channels,
-            seen: 0,
+            count: 0,
             best: vec![0.0; n],
             index: vec![0; n],
             before: vec![0.0; n],
             after: vec![f32::NAN; n],
-            previous: vec![0.0; n],
+            previous: None,
+            anchor: None,
             composite: vec![0.0; n],
             depth: Vec::new(),
-            sums: vec![vec![0.0; n]; channels],
-            total: vec![0.0; n],
+            sums: Vec::new(),
+            total: Vec::new(),
         }
     }
 
@@ -88,41 +96,74 @@ impl DepthMapFusion {
         );
     }
 
-    /// First pass: measures the focus of the next frame (frames come in
-    /// focus order); `valid` marks the pixels it covers.
+    /// First pass: measures the focus of frame `index` (its position in
+    /// focus order); `valid` marks the pixels it covers. Frames may come in
+    /// any order in which each frame's neighbors are observed right before
+    /// or after it, or are the first frame observed — for example outwards
+    /// from a reference: 5, 4, 3, …, 0, 6, 7, … This lets alignment and
+    /// fusion share one pass over the frames.
     ///
     /// # Panics
     ///
     /// If the frame differs in size or channels.
-    pub fn observe(&mut self, frame: &Image, valid: Option<&[bool]>) {
+    pub fn observe(&mut self, index: usize, frame: &Image, valid: Option<&[bool]>) {
         self.check(frame);
         let luminance = Plane::luminance(frame);
         let mut focus = focus_map(&luminance, &self.options.focus);
         if let Some(valid) = valid {
-            for (f, &ok) in focus.iter_mut().zip(valid) {
+            focus.par_iter_mut().zip(valid).for_each(|(f, &ok)| {
                 if !ok {
                     *f = 0.0;
                 }
-            }
+            });
         }
-        let k = self.seen as u32;
-        for i in 0..focus.len() {
-            if focus[i] > self.best[i] {
-                self.before[i] = if k == 0 { f32::NAN } else { self.previous[i] };
-                self.best[i] = focus[i];
-                self.index[i] = k;
-                self.after[i] = f32::NAN;
-                self.composite[i] = luminance.data[i].max(0.0).sqrt();
-            } else if k > 0 && self.index[i] == k - 1 && self.best[i] > 0.0 {
-                self.after[i] = focus[i];
-            }
+        let k = index as u32;
+        // The focus maps of the neighbors, where still known.
+        let neighbor = |j: i64| -> Option<&[f32]> {
+            [&self.previous, &self.anchor]
+                .into_iter()
+                .flatten()
+                .find(|(at, _)| i64::from(*at) == j)
+                .map(|(_, map)| map.as_slice())
+        };
+        let below = neighbor(i64::from(k) - 1);
+        let above = neighbor(i64::from(k) + 1);
+        let first = self.count == 0;
+        (
+            &mut self.best,
+            &mut self.index,
+            &mut self.before,
+            &mut self.after,
+            &mut self.composite,
+            &focus,
+            &luminance.data,
+        )
+            .into_par_iter()
+            .enumerate()
+            .for_each(|(i, (best, at, before, after, composite, &f, &y))| {
+                if f > *best {
+                    *before = below.map_or(f32::NAN, |m| m[i]);
+                    *after = above.map_or(f32::NAN, |m| m[i]);
+                    *best = f;
+                    *at = k;
+                    *composite = y.max(0.0).sqrt();
+                } else if *best > 0.0 {
+                    if *at + 1 == k {
+                        *after = f;
+                    } else if *at == k + 1 {
+                        *before = f;
+                    }
+                }
+                // The first frame's luminance guides the smoothing everywhere.
+                if first {
+                    *composite = y.max(0.0).sqrt();
+                }
+            });
+        if first {
+            self.anchor = Some((k, focus.clone()));
         }
-        if self.seen == 0 {
-            self.composite
-                .clone_from(&luminance.data.iter().map(|v| v.max(0.0).sqrt()).collect());
-        }
-        self.previous = focus;
-        self.seen += 1;
+        self.previous = Some((k, focus));
+        self.count = self.count.max(index + 1);
     }
 
     /// Sub-frame offset of the peak from a parabola through its neighbors.
@@ -141,64 +182,98 @@ impl DepthMapFusion {
     ///
     /// If no frame was observed.
     pub fn plan(&mut self) {
-        assert!(self.seen > 0, "no frames observed");
+        assert!(self.count > 0, "no frames observed");
         let (w, h) = (self.width, self.height);
-        let last = (self.seen - 1) as f32;
-        let raw: Vec<f32> = (0..w * h)
-            .map(|i| {
-                let (before, after) = (self.before[i], self.after[i]);
+        let last = (self.count - 1) as f32;
+        // The observations are used up here and freed as soon as possible.
+        self.previous = None;
+        self.anchor = None;
+        let (before, after) = (
+            std::mem::take(&mut self.before),
+            std::mem::take(&mut self.after),
+        );
+        let index = std::mem::take(&mut self.index);
+        let best = std::mem::take(&mut self.best);
+        let raw: Vec<f32> = (&before, &best, &after, &index)
+            .into_par_iter()
+            .map(|(&before, &best, &after, &index)| {
                 let shift = if before.is_nan() || after.is_nan() {
                     0.0
                 } else {
-                    Self::offset(before, self.best[i], after)
+                    Self::offset(before, best, after)
                 };
-                self.index[i] as f32 + shift
+                index as f32 + shift
             })
             .collect();
+        drop((before, after, index));
         // Confidence: focus relative to its typical value, in 0..1. Values far
         // below the strongest focus are rounding noise of flat areas.
-        let floor = self.best.iter().copied().fold(0.0f32, f32::max) * 1e-6;
-        let mut positive: Vec<f32> = self.best.iter().copied().filter(|&b| b > floor).collect();
-        let typical = if positive.is_empty() {
+        let floor = best.par_iter().copied().reduce(|| 0.0f32, f32::max) * 1e-6;
+        let positive = best.par_iter().filter(|&&b| b > floor).count() as u64;
+        let typical = if positive == 0 {
             1.0
         } else {
-            let middle = positive.len() / 2;
-            *positive.select_nth_unstable_by(middle, f32::total_cmp).1
+            let best = &best;
+            select_rank(
+                h,
+                move |y| {
+                    best[y * w..(y + 1) * w]
+                        .iter()
+                        .copied()
+                        .filter(move |&b| b > floor)
+                },
+                positive / 2,
+            )
         };
-        let confidence: Vec<f32> = self
-            .best
-            .iter()
+        let confidence: Vec<f32> = best
+            .par_iter()
             .map(|&b| if b > floor { b / (b + typical) } else { 0.0 })
             .collect();
+        drop(best);
         // Confidence-weighted smoothing; featureless areas are filled from
         // ever wider surroundings.
         let mut depth = vec![f32::NAN; w * h];
         let mut sigma = self.options.smoothing.max(0.5);
-        while depth.iter().any(|d| d.is_nan()) && sigma < (w.max(h) as f32) * 4.0 {
-            let weighted: Vec<f32> = raw.iter().zip(&confidence).map(|(d, c)| d * c).collect();
-            let numerator = gaussian_blur(&weighted, w, h, sigma);
+        while depth.par_iter().any(|d| d.is_nan()) && sigma < (w.max(h) as f32) * 4.0 {
+            let weighted = raw
+                .par_iter()
+                .zip(&confidence)
+                .map(|(d, c)| d * c)
+                .collect();
+            let numerator = gaussian_blur_owned(weighted, w, h, sigma);
             let denominator = gaussian_blur(&confidence, w, h, sigma);
-            for i in 0..w * h {
-                if depth[i].is_nan() && denominator[i] > 1e-3 {
-                    depth[i] = numerator[i] / denominator[i];
-                }
-            }
+            (&mut depth, &numerator, &denominator)
+                .into_par_iter()
+                .for_each(|(d, &numerator, &denominator)| {
+                    if d.is_nan() && denominator > 1e-3 {
+                        *d = numerator / denominator;
+                    }
+                });
             sigma *= 8.0;
         }
-        for d in &mut depth {
+        drop((raw, confidence));
+        depth.par_iter_mut().for_each(|d| {
             if d.is_nan() {
                 *d = last / 2.0;
             }
-        }
-        let filtered = guided_filter(
-            &self.composite,
+        });
+        let composite = std::mem::take(&mut self.composite);
+        let mut filtered = guided_filter(
+            &composite,
             &depth,
             w,
             h,
             self.options.radius,
             self.options.edge,
         );
-        self.depth = filtered.iter().map(|d| d.clamp(0.0, last)).collect();
+        drop((composite, depth));
+        filtered
+            .par_iter_mut()
+            .for_each(|d| *d = d.clamp(0.0, last));
+        self.depth = filtered;
+        // The sums of the second pass.
+        self.sums = (0..self.channels).map(|_| vec![0.0; w * h]).collect();
+        self.total = vec![0.0; w * h];
     }
 
     /// The depth map in frame units (0 = first frame), after [`plan`](Self::plan).
@@ -214,7 +289,7 @@ impl DepthMapFusion {
     /// Never: the plane has the frame size.
     #[must_use]
     pub fn depth_image(&self) -> Image {
-        let last = (self.seen.max(2) - 1) as f32;
+        let last = (self.count.max(2) - 1) as f32;
         let plane = self.depth.iter().map(|d| d / last).collect();
         Image::from_planes(self.width, self.height, vec![plane]).expect("plane of the frame size")
     }
@@ -230,19 +305,39 @@ impl DepthMapFusion {
         self.check(frame);
         assert!(!self.depth.is_empty(), "plan() must come first");
         let k = index as f32;
-        for i in 0..self.width * self.height {
-            if valid.is_some_and(|v| !v[i]) {
-                continue;
+        let depth = &self.depth;
+        let planes: Vec<&[f32]> = (0..self.channels).map(|c| frame.plane(c)).collect();
+        // The sums in chunks of pixels, each chunk with all of its channels.
+        let mut chunks: Vec<Vec<&mut [f32]>> = self
+            .total
+            .chunks(CHUNK)
+            .map(|_| Vec::with_capacity(self.channels))
+            .collect();
+        for sum in &mut self.sums {
+            for (chunk, part) in chunks.iter_mut().zip(sum.chunks_mut(CHUNK)) {
+                chunk.push(part);
             }
-            let distance = (self.depth[i] - k).abs();
-            // Linear interpolation between the frames around the depth; a
-            // faint tail lets the nearest covering frame fill borders.
-            let weight = (1.0 - distance).max(0.0) + 1e-6 * (-distance).exp();
-            for (c, sum) in self.sums.iter_mut().enumerate() {
-                sum[i] += weight * frame.plane(c)[i];
-            }
-            self.total[i] += weight;
         }
+        self.total
+            .par_chunks_mut(CHUNK)
+            .zip(chunks)
+            .enumerate()
+            .for_each(|(n, (total, mut sums))| {
+                for (j, total) in total.iter_mut().enumerate() {
+                    let i = n * CHUNK + j;
+                    if valid.is_some_and(|v| !v[i]) {
+                        continue;
+                    }
+                    let distance = (depth[i] - k).abs();
+                    // Linear interpolation between the frames around the depth; a
+                    // faint tail lets the nearest covering frame fill borders.
+                    let weight = (1.0 - distance).max(0.0) + 1e-6 * (-distance).exp();
+                    for (sum, plane) in sums.iter_mut().zip(&planes) {
+                        sum[j] += weight * plane[i];
+                    }
+                    *total += weight;
+                }
+            });
     }
 
     /// The fused image.
@@ -252,15 +347,23 @@ impl DepthMapFusion {
     /// Never: the planes have the frame size.
     #[must_use]
     pub fn finish(self) -> Image {
-        let total = self.total;
-        let planes = self
-            .sums
+        let n = self.width * self.height;
+        // Without a plan nothing was composed: black.
+        let (sums, total) = if self.total.is_empty() {
+            (
+                (0..self.channels).map(|_| vec![0.0; n]).collect(),
+                vec![0.0; n],
+            )
+        } else {
+            (self.sums, self.total)
+        };
+        let planes = sums
             .into_iter()
-            .map(|sum| {
-                sum.iter()
-                    .zip(&total)
-                    .map(|(s, &t)| if t > 0.0 { s / t } else { 0.0 })
-                    .collect()
+            .map(|mut sum| {
+                sum.par_iter_mut().zip(&total).for_each(|(s, &t)| {
+                    *s = if t > 0.0 { *s / t } else { 0.0 };
+                });
+                sum
             })
             .collect();
         Image::from_planes(self.width, self.height, planes).expect("planes of the frame size")
@@ -300,7 +403,7 @@ mod tests {
     fn picks_the_sharp_frame_per_region() {
         let mut fusion = DepthMapFusion::new(48, 16, 1, plain());
         for k in 0..3 {
-            fusion.observe(&frame(k), None);
+            fusion.observe(k, &frame(k), None);
         }
         fusion.plan();
         let depth = fusion.depth();
@@ -323,6 +426,21 @@ mod tests {
     }
 
     #[test]
+    fn frames_may_come_outwards_from_a_reference() {
+        let mut ordered = DepthMapFusion::new(48, 16, 1, plain());
+        for k in 0..3 {
+            ordered.observe(k, &frame(k), None);
+        }
+        ordered.plan();
+        let mut outwards = DepthMapFusion::new(48, 16, 1, plain());
+        for k in [1, 0, 2] {
+            outwards.observe(k, &frame(k), None);
+        }
+        outwards.plan();
+        assert_eq!(ordered.depth(), outwards.depth());
+    }
+
+    #[test]
     fn sub_frame_offsets() {
         assert_eq!(DepthMapFusion::offset(1.0, 2.0, 1.0), 0.0);
         assert!((DepthMapFusion::offset(1.5, 2.0, 1.0) + 1.0 / 6.0).abs() < 1e-6);
@@ -335,9 +453,9 @@ mod tests {
     fn featureless_stacks_and_masks() {
         let flat = Image::from_planes(8, 8, vec![vec![0.5; 64]]).unwrap();
         let mut fusion = DepthMapFusion::new(8, 8, 1, plain());
-        fusion.observe(&flat, Some(&[false; 64]));
-        fusion.observe(&flat, None);
-        fusion.observe(&flat, None);
+        fusion.observe(0, &flat, Some(&[false; 64]));
+        fusion.observe(1, &flat, None);
+        fusion.observe(2, &flat, None);
         fusion.plan();
         assert!(fusion.depth().iter().all(|&d| (d - 1.0).abs() < 1e-6));
         fusion.compose(0, &flat, Some(&[false; 64]));
@@ -363,8 +481,8 @@ mod tests {
         let first = Image::from_planes(96, 16, vec![detailed]).unwrap();
         let flat = Image::from_planes(96, 16, vec![vec![0.45; 96 * 16]]).unwrap();
         let mut fusion = DepthMapFusion::new(96, 16, 1, plain());
-        fusion.observe(&first, None);
-        fusion.observe(&flat, None);
+        fusion.observe(0, &first, None);
+        fusion.observe(1, &flat, None);
         fusion.plan();
         assert!(
             fusion.depth().iter().all(|&d| d < 0.01),
@@ -389,6 +507,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "frame size")]
     fn frames_must_match() {
-        DepthMapFusion::new(2, 2, 1, plain()).observe(&frame(0), None);
+        DepthMapFusion::new(2, 2, 1, plain()).observe(0, &frame(0), None);
     }
 }

@@ -14,6 +14,7 @@ use stackwerk_align::{
 };
 use stackwerk_color::{SourceProfile, to_working};
 use stackwerk_core::Image;
+use stackwerk_fuse::{DepthMapFusion, PyramidFusion, Settings, WeightedFusion};
 use stackwerk_io::{
     OutputFormat, OutputMetadata, SampleDepth, Subsampling, TiffCompression, decode, encode,
 };
@@ -113,6 +114,56 @@ fn benches(c: &mut Criterion) {
     });
 
     align_benches(c, &image, &small);
+    fuse_benches(c, &image);
+}
+
+/// The fusion methods on two 2-megapixel frames (sharp and blurred), from
+/// the first frame to the result.
+fn fuse_benches(c: &mut Criterion, sharp: &Image) {
+    let (w, h) = (sharp.width(), sharp.height());
+    let soft = Image::from_planes(
+        w,
+        h,
+        sharp
+            .planes()
+            .iter()
+            .map(|plane| gaussian_blur(plane, w, h, 2.0, None))
+            .collect(),
+    )
+    .unwrap();
+    let frames = [sharp, &soft];
+    let settings = Settings::default();
+    c.bench_function("fuse/weighted-2mp", |b| {
+        b.iter(|| {
+            let mut fusion = WeightedFusion::new(w, h, 3, settings.weighted);
+            for frame in frames {
+                fusion.add(black_box(frame), None);
+            }
+            fusion.finish()
+        });
+    });
+    c.bench_function("fuse/pyramid-2mp", |b| {
+        b.iter(|| {
+            let mut fusion = PyramidFusion::new(w, h, 3, settings.pyramid);
+            for frame in frames {
+                fusion.add(black_box(frame), None);
+            }
+            fusion.finish()
+        });
+    });
+    c.bench_function("fuse/depthmap-2mp", |b| {
+        b.iter(|| {
+            let mut fusion = DepthMapFusion::new(w, h, 3, settings.depth_map);
+            for (k, frame) in frames.into_iter().enumerate() {
+                fusion.observe(k, black_box(frame), None);
+            }
+            fusion.plan();
+            for (k, frame) in frames.into_iter().enumerate() {
+                fusion.compose(k, frame, None);
+            }
+            fusion.finish()
+        });
+    });
 }
 
 /// The hot paths of frame alignment.
@@ -144,7 +195,7 @@ fn align_benches(c: &mut Criterion, image: &Image, small: &Image) {
         ..FrameAlignment::reference(0, 3)
     };
     c.bench_function("align/warp-bicubic-2mp", |b| {
-        b.iter(|| warp_frame(black_box(image), &alignment, Interpolation::Bicubic));
+        b.iter(|| warp_frame(black_box(image).clone(), &alignment, Interpolation::Bicubic));
     });
 }
 

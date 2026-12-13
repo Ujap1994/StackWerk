@@ -1,8 +1,8 @@
 //! StackWerk's processing pipeline, shared by the desktop app and the
 //! command-line tool: import with thumbnails, alignment, fusion, previews and
 //! export. Every long step reports progress to an [`Observer`] and stops when
-//! the observer asks for it. Frames are read one after the other, so memory
-//! stays at the size of a few frames.
+//! the observer asks for it. Frames are streamed: each is read, aligned and
+//! fused while the next ones are decoded, within a memory budget.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
@@ -11,6 +11,7 @@ pub mod export;
 pub mod import;
 pub mod jobs;
 pub mod load;
+pub mod memory;
 pub mod observer;
 pub mod stack;
 
@@ -19,6 +20,7 @@ pub use export::{ExportRequest, export, export_depth, preview};
 pub use import::{FrameInfo, expand, import, is_supported};
 pub use jobs::{Jobs, base64};
 pub use load::load;
+pub use memory::DEFAULT_MEMORY_BUDGET;
 pub use observer::{Observer, Silent, Stage};
 pub use stack::{StackRequest, StackResult, align, method_name, stack};
 

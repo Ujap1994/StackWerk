@@ -2,14 +2,13 @@
 //! linear DNG. Files are written atomically (to a temporary file that is then
 //! renamed), so a crash never leaves a half-written result behind.
 
-use std::io::Cursor;
+use std::io::Write;
 use std::path::Path;
 
+use flate2::write::ZlibEncoder;
+use rayon::prelude::*;
 use stackwerk_core::Image;
 use stackwerk_libraw::RawMetadata;
-use tiff::encoder::colortype::{self, ColorType as TiffColor};
-use tiff::encoder::{Compression, DeflateLevel, Predictor, TiffEncoder};
-use tiff::tags::Tag;
 
 use crate::jpeg_encoder::{self, AppSegment, Subsampling};
 use crate::tiff_writer::{self, Entry};
@@ -162,45 +161,75 @@ pub fn write(
     })
 }
 
-fn write_tiff_image<C: TiffColor>(
-    encoder: &mut TiffEncoder<&mut Cursor<Vec<u8>>>,
-    (width, height): (u32, u32),
-    data: &[C::Inner],
-    metadata: &OutputMetadata,
-) -> Result<(), IoError>
-where
-    [C::Inner]: tiff::encoder::TiffValue,
-{
-    let mut image = encoder
-        .new_image::<C>(width, height)
-        .map_err(IoError::encoder(Format::Tiff))?;
-    image
-        .encoder()
-        .write_tag(Tag::Software, SOFTWARE)
-        .map_err(IoError::encoder(Format::Tiff))?;
-    if let Some(icc) = &metadata.icc_profile {
-        image
-            .encoder()
-            .write_tag(Tag::IccProfile, &icc[..])
-            .map_err(IoError::encoder(Format::Tiff))?;
-    }
-    if let Some(xmp) = &metadata.xmp {
-        image
-            .encoder()
-            .write_tag(Tag::Unknown(700), xmp.as_bytes())
-            .map_err(IoError::encoder(Format::Tiff))?;
-    }
-    image
-        .write_data(data)
-        .map_err(IoError::encoder(Format::Tiff))
-}
-
 fn dimensions(format: Format, image: &Image) -> Result<(u32, u32), IoError> {
     let convert =
         |value: usize| u32::try_from(value).map_err(|_| IoError::encode(format, "image too large"));
     Ok((convert(image.width())?, convert(image.height())?))
 }
 
+/// Uncompressed bytes per TIFF strip (about what other writers use).
+const STRIP_BYTES: usize = 1 << 20;
+
+/// Appends row `y` of `image` as TIFF samples (little endian). With
+/// `predict`, integer samples are stored as the difference to the same
+/// sample of the pixel before (TIFF predictor 2), which compresses better.
+fn append_row(out: &mut Vec<u8>, image: &Image, y: usize, depth: SampleDepth, predict: bool) {
+    let (w, channels) = (image.width(), image.channels());
+    let planes: Vec<&[f32]> = (0..channels)
+        .map(|c| &image.plane(c)[y * w..(y + 1) * w])
+        .collect();
+    let mut last = [0u16; 3];
+    for x in 0..w {
+        for (c, plane) in planes.iter().enumerate() {
+            let value = plane[x];
+            match depth {
+                SampleDepth::Float32 => out.extend_from_slice(&value.to_le_bytes()),
+                SampleDepth::Uint8 => {
+                    let sample = u16::from(to_u8(value));
+                    let stored = if predict {
+                        sample.wrapping_sub(last[c])
+                    } else {
+                        sample
+                    };
+                    out.push(stored.to_le_bytes()[0]);
+                    last[c] = sample;
+                }
+                SampleDepth::Uint16 => {
+                    let sample = to_u16(value);
+                    let stored = if predict {
+                        sample.wrapping_sub(last[c])
+                    } else {
+                        sample
+                    };
+                    out.extend_from_slice(&stored.to_le_bytes());
+                    last[c] = sample;
+                }
+            }
+        }
+    }
+}
+
+/// Compresses one strip.
+fn compress(raw: Vec<u8>, compression: TiffCompression) -> Vec<u8> {
+    match compression {
+        TiffCompression::None => raw,
+        TiffCompression::Lzw => {
+            weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+                .encode(&raw)
+                .expect("8-bit symbols are always valid")
+        }
+        TiffCompression::Deflate => {
+            let mut encoder = ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
+            encoder
+                .write_all(&raw)
+                .expect("writing to memory cannot fail");
+            encoder.finish().expect("writing to memory cannot fail")
+        }
+    }
+}
+
+/// A baseline TIFF in strips that are encoded and compressed in parallel,
+/// straight from the planes of the image.
 fn encode_tiff(
     image: &Image,
     depth: SampleDepth,
@@ -208,45 +237,68 @@ fn encode_tiff(
     metadata: &OutputMetadata,
 ) -> Result<Vec<u8>, IoError> {
     let channels = color_channels(Format::Tiff, image)?;
-    let size = dimensions(Format::Tiff, image)?;
-    let values = image.to_interleaved();
-    let mut out = Cursor::new(Vec::new());
-    let mut encoder = TiffEncoder::new(&mut out)
-        .map_err(IoError::encoder(Format::Tiff))?
-        .with_compression(match compression {
-            TiffCompression::None => Compression::Uncompressed,
-            TiffCompression::Lzw => Compression::Lzw,
-            TiffCompression::Deflate => Compression::Deflate(DeflateLevel::Balanced),
-        });
-    if compression != TiffCompression::None && depth != SampleDepth::Float32 {
-        encoder = encoder.with_predictor(Predictor::Horizontal);
-    }
-    let written = match (depth, channels) {
-        (SampleDepth::Uint8, 1) => {
-            let data: Vec<u8> = values.iter().map(|&v| to_u8(v)).collect();
-            write_tiff_image::<colortype::Gray8>(&mut encoder, size, &data, metadata)
-        }
-        (SampleDepth::Uint8, _) => {
-            let data: Vec<u8> = values.iter().map(|&v| to_u8(v)).collect();
-            write_tiff_image::<colortype::RGB8>(&mut encoder, size, &data, metadata)
-        }
-        (SampleDepth::Uint16, 1) => {
-            let data: Vec<u16> = values.iter().map(|&v| to_u16(v)).collect();
-            write_tiff_image::<colortype::Gray16>(&mut encoder, size, &data, metadata)
-        }
-        (SampleDepth::Uint16, _) => {
-            let data: Vec<u16> = values.iter().map(|&v| to_u16(v)).collect();
-            write_tiff_image::<colortype::RGB16>(&mut encoder, size, &data, metadata)
-        }
-        (SampleDepth::Float32, 1) => {
-            write_tiff_image::<colortype::Gray32Float>(&mut encoder, size, &values, metadata)
-        }
-        (SampleDepth::Float32, _) => {
-            write_tiff_image::<colortype::RGB32Float>(&mut encoder, size, &values, metadata)
-        }
+    let (width, height) = dimensions(Format::Tiff, image)?;
+    let (w, h) = (image.width(), image.height());
+    let (bits, format): (u16, u16) = match depth {
+        SampleDepth::Uint8 => (8, 1),
+        SampleDepth::Uint16 => (16, 1),
+        SampleDepth::Float32 => (32, 3),
     };
-    written?;
-    Ok(out.into_inner())
+    let row_bytes = (w * channels * usize::from(bits / 8)).max(1);
+    let rows = STRIP_BYTES.div_ceil(row_bytes).min(h.max(1));
+    let predict = compression != TiffCompression::None && depth != SampleDepth::Float32;
+    let strips: Vec<Vec<u8>> = (0..h.div_ceil(rows))
+        .into_par_iter()
+        .map(|strip| {
+            let mut raw = Vec::with_capacity(rows * row_bytes);
+            for y in strip * rows..((strip + 1) * rows).min(h) {
+                append_row(&mut raw, image, y, depth, predict);
+            }
+            compress(raw, compression)
+        })
+        .collect();
+    let counts: Vec<u32> = strips
+        .iter()
+        .map(|strip| u32::try_from(strip.len()).unwrap_or(u32::MAX))
+        .collect();
+    let channel_count = u16::try_from(channels).unwrap_or(3);
+    let rows_per_strip = u32::try_from(rows).unwrap_or(u32::MAX);
+    tiff_writer::write(&strips, |offsets| {
+        let mut entries = vec![
+            Entry::long(256, &[width]),
+            Entry::long(257, &[height]),
+            Entry::short(258, &vec![bits; channels]),
+            Entry::short(
+                259,
+                &[match compression {
+                    TiffCompression::None => 1,
+                    TiffCompression::Lzw => 5,
+                    TiffCompression::Deflate => 8,
+                }],
+            ),
+            // Photometric interpretation: black is zero, or RGB.
+            Entry::short(262, &[if channels == 1 { 1 } else { 2 }]),
+            Entry::long(273, offsets),
+            Entry::short(277, &[channel_count]),
+            Entry::long(278, &[rows_per_strip]),
+            Entry::long(279, &counts),
+            Entry::rational(282, &[(1, 1)]),
+            Entry::rational(283, &[(1, 1)]),
+            // Chunky samples; no absolute resolution unit.
+            Entry::short(284, &[1]),
+            Entry::short(296, &[1]),
+            Entry::ascii(305, SOFTWARE),
+            Entry::short(317, &[if predict { 2 } else { 1 }]),
+            Entry::short(339, &vec![format; channels]),
+        ];
+        if let Some(xmp) = &metadata.xmp {
+            entries.push(Entry::bytes(700, xmp.as_bytes()));
+        }
+        if let Some(icc) = &metadata.icc_profile {
+            entries.push(Entry::undefined(34_675, icc));
+        }
+        entries
+    })
 }
 
 fn encode_png(
@@ -483,6 +535,8 @@ mod tests {
     fn tiff_round_trips_every_depth_and_compression() {
         let rgb = gradient(17, 5, 3);
         let gray = gradient(9, 4, 1);
+        // Several strips of about 1 MB each.
+        let large = gradient(700, 700, 3);
         let metadata = OutputMetadata {
             icc_profile: Some(b"icc-profile".to_vec()),
             xmp: Some("<x:xmpmeta/>".to_owned()),
@@ -498,7 +552,7 @@ mod tests {
                 (SampleDepth::Uint16, 0.5 / 65_535.0 + 1e-6),
                 (SampleDepth::Float32, 0.0),
             ] {
-                for image in [&rgb, &gray] {
+                for image in [&rgb, &gray, &large] {
                     let bytes = encode(image, OutputFormat::Tiff { depth, compression }, &metadata)
                         .unwrap();
                     let decoded = decode(&bytes).unwrap();

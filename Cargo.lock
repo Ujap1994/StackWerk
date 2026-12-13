@@ -1027,6 +1027,7 @@ name = "stackwerk-cli"
 version = "0.5.0"
 dependencies = [
  "clap",
+ "libc",
  "serde_json",
  "stackwerk-align",
  "stackwerk-color",
@@ -1044,6 +1045,7 @@ name = "stackwerk-color"
 version = "0.5.0"
 dependencies = [
  "lcms2",
+ "rayon",
  "stackwerk-core",
  "thiserror",
 ]
@@ -1074,16 +1076,19 @@ dependencies = [
 name = "stackwerk-io"
 version = "0.5.0"
 dependencies = [
+ "flate2",
  "half",
  "image",
  "image-webp",
  "kamadak-exif",
  "png",
+ "rayon",
  "stackwerk-core",
  "stackwerk-libraw",
  "tempfile",
  "thiserror",
  "tiff",
+ "weezl",
  "zune-core 0.4.12",
  "zune-jpeg 0.4.21",
 ]
@@ -1097,6 +1102,7 @@ dependencies = [
  "stackwerk-align",
  "stackwerk-color",
  "stackwerk-core",
+ "stackwerk-fuse",
  "stackwerk-io",
 ]
 
@@ -1123,6 +1129,7 @@ dependencies = [
 name = "stackwerk-pipeline"
 version = "0.5.0"
 dependencies = [
+ "rayon",
  "serde_json",
  "stackwerk-align",
  "stackwerk-color",

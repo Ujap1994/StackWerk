@@ -42,7 +42,10 @@ describe('EngineManager', () => {
       '/out/main/engine-host.js',
       [],
       expect.objectContaining({
-        env: expect.objectContaining({ STACKWERK_NATIVE_DIR: '/native' }) as unknown,
+        env: expect.objectContaining({
+          STACKWERK_NATIVE_DIR: '/native',
+          MallocLargeCache: '0',
+        }) as unknown,
       }),
     );
     expect(manager.getStatus()).toMatchObject({ state: 'starting', generation: 1 });
