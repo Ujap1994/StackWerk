@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Processing pipeline (`stackwerk-pipeline`) shared by the app and the
+  command-line tool: import with thumbnails (folders expand to their image
+  files), alignment, fusion, previews and export, with progress reports and
+  cancellation in every step.
+
 ## [0.4.0] - 2026-12-13
 
 Fusion: StackWerk's engine now merges an aligned stack into one image that is

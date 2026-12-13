@@ -4,24 +4,20 @@
 //! twice), so memory stays at the size of a few frames.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, ValueEnum};
-use stackwerk_align::{StackAlignment, Warped, warp_frame};
-use stackwerk_color::{ColorSpace, OutputProfile, from_working};
-use stackwerk_core::Image;
-use stackwerk_fuse::{DepthMapFusion, Method, Preset, PyramidFusion, Settings, WeightedFusion};
-use stackwerk_io::{
-    DecodeOptions, MetadataPolicy, OutputFormat, OutputMetadata, ProcessingInfo, SampleDepth,
-    SourceInfo, TiffCompression, output_metadata, write,
+use stackwerk_color::{ColorSpace, OutputProfile};
+use stackwerk_fuse::{Method, Preset, Settings};
+use stackwerk_pipeline::{
+    ExportRequest, Silent, StackRequest, export, export_depth, method_name, stack,
 };
 
-use super::align::{AlignmentArgs, BordersArg, align, crop_for, interpolation, summary};
+use super::align::{AlignmentArgs, align_options, interpolation, summary};
 use super::convert::{
     ColorArg, CompressionArg, DepthArg, FormatArg, SubsamplingArg, format_for, output_format,
     profile_for,
 };
-use super::load;
 use crate::{CliError, RawArgs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -129,148 +125,19 @@ fn settings(args: &StackArgs) -> Settings {
     settings
 }
 
-fn method_name(method: Method) -> &'static str {
-    match method {
-        Method::DepthMap => "depthmap",
-        Method::Pyramid => "pyramid",
-        Method::Weighted => "weighted",
-    }
-}
-
-/// The fusion that runs in the first pass.
-enum Fusion {
-    DepthMap(DepthMapFusion),
-    Pyramid(PyramidFusion),
-    Weighted(WeightedFusion),
-}
-
-/// Loads and resamples the frame at `position` (focus order).
-fn frame(
-    args: &StackArgs,
-    alignment: &StackAlignment,
-    position: usize,
-    decode: DecodeOptions,
-) -> Result<(Warped, SourceInfo), CliError> {
-    let aligned = &alignment.frames[position];
-    let (image, info) = load(&args.inputs[aligned.index], decode)?;
-    let kind = interpolation(args.alignment.interpolation);
-    Ok((warp_frame(&image, aligned, kind), info))
-}
-
-/// Writes the depth map as 16-bit gray data (no color conversion).
-fn write_depth(path: &Path, depth: &Image) -> Result<(), CliError> {
-    let format = match format_for(path, None)? {
-        FormatArg::Png => OutputFormat::Png {
-            depth: SampleDepth::Uint16,
-        },
-        _ => OutputFormat::Tiff {
-            depth: SampleDepth::Uint16,
-            compression: TiffCompression::Deflate,
-        },
-    };
-    write(path, depth, format, &OutputMetadata::default())?;
-    Ok(())
-}
-
-/// The fused image, the depth map (when it was asked for or comes for free)
-/// and the reference frame's metadata.
-fn fuse(
-    args: &StackArgs,
-    alignment: &StackAlignment,
-    settings: &Settings,
-    decode: DecodeOptions,
-) -> Result<(Image, Option<Image>, SourceInfo), CliError> {
-    let count = alignment.frames.len();
-    let (width, height) = (alignment.width, alignment.height);
-    let mut fusion: Option<Fusion> = None;
-    let mut depth: Option<DepthMapFusion> = None;
-    let mut reference_info = None;
-    for position in 0..count {
-        let (warped, info) = frame(args, alignment, position, decode)?;
-        let channels = warped.image.channels();
-        if position == alignment.reference {
-            reference_info = Some(info);
-        }
-        let fusion = fusion.get_or_insert_with(|| match settings.method {
-            Method::DepthMap => Fusion::DepthMap(DepthMapFusion::new(
-                width,
-                height,
-                channels,
-                settings.depth_map,
-            )),
-            Method::Pyramid => Fusion::Pyramid(PyramidFusion::new(
-                width,
-                height,
-                channels,
-                settings.pyramid,
-            )),
-            Method::Weighted => Fusion::Weighted(WeightedFusion::new(
-                width,
-                height,
-                channels,
-                settings.weighted,
-            )),
-        });
-        match fusion {
-            Fusion::DepthMap(f) => f.observe(&warped.image, Some(&warped.valid)),
-            Fusion::Pyramid(f) => f.add(&warped.image, Some(&warped.valid)),
-            Fusion::Weighted(f) => f.add(&warped.image, Some(&warped.valid)),
-        }
-        if args.depth_map.is_some() && settings.method != Method::DepthMap {
-            depth
-                .get_or_insert_with(|| {
-                    DepthMapFusion::new(width, height, channels, settings.depth_map)
-                })
-                .observe(&warped.image, Some(&warped.valid));
-        }
-    }
-    let (result, depth_image) = match fusion.expect("a stack has at least one frame") {
-        Fusion::DepthMap(mut f) => {
-            f.plan();
-            let depth_image = f.depth_image();
-            for position in 0..count {
-                let (warped, _) = frame(args, alignment, position, decode)?;
-                f.compose(position, &warped.image, Some(&warped.valid));
-            }
-            (f.finish(), Some(depth_image))
-        }
-        Fusion::Pyramid(f) => (f.finish(), None),
-        Fusion::Weighted(f) => (f.finish(), None),
-    };
-    let depth_image = depth_image.or_else(|| {
-        depth.map(|mut d| {
-            d.plan();
-            d.depth_image()
-        })
-    });
-    Ok((
-        result,
-        depth_image,
-        reference_info.expect("the reference is one of the frames"),
-    ))
-}
-
 pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError> {
     let format = format_for(&args.output, args.format)?;
-    let decode = args.raw.decode_options();
-    let alignment = align(&args.inputs, &args.alignment, decode)?;
-    out.write_all(summary(&alignment, &args.inputs).as_bytes())?;
-    let borders = if args.keep_borders {
-        BordersArg::Keep
-    } else {
-        BordersArg::Crop
+    let request = StackRequest {
+        inputs: args.inputs.clone(),
+        alignment: align_options(&args.alignment)?,
+        interpolation: interpolation(args.alignment.interpolation),
+        fusion: settings(args),
+        depth_map: args.depth_map.is_some(),
+        crop: !args.keep_borders,
+        decode: args.raw.decode_options(),
     };
-    let crop = crop_for(borders, alignment.crop)?;
-    let settings = settings(args);
-    let (result, depth_image, info) = fuse(args, &alignment, &settings, decode)?;
-    let cut = |image: Image| match crop {
-        Some(rect) => image.region(rect),
-        None => image,
-    };
-    let result = cut(result);
-    if format == FormatArg::Dng && result.channels() != 3 {
-        return Err(CliError::Usage("DNG output needs a color image".into()));
-    }
+    let result = stack(&request, &Silent)?;
+    out.write_all(summary(&result.alignment, &args.inputs).as_bytes())?;
     let color = if format == FormatArg::Dng {
         ColorArg::LinearRec2020
     } else {
@@ -278,24 +145,8 @@ pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError>
     };
     let profile = match color {
         ColorArg::LinearRec2020 => OutputProfile::Space(ColorSpace::LinearRec2020),
-        other => profile_for(other, info.icc_profile.as_ref()),
+        other => profile_for(other, result.info.icc_profile.as_ref()),
     };
-    let (pixels, icc) = from_working(&result, &profile)?;
-    let processing = ProcessingInfo {
-        method: method_name(settings.method).into(),
-        parameters: vec![
-            (
-                "smoothing".into(),
-                format!("{}", settings.depth_map.smoothing),
-            ),
-            ("radius".into(), format!("{}", settings.depth_map.radius)),
-        ],
-        frame_count: alignment.frames.len(),
-    };
-    let policy = MetadataPolicy {
-        strip_personal: args.strip_personal,
-    };
-    let metadata = output_metadata(Some(&info), &processing, Some(icc), policy);
     let target = output_format(
         format,
         args.depth,
@@ -303,19 +154,24 @@ pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError>
         args.quality,
         args.subsampling,
     );
-    write(&args.output, &pixels, target, &metadata)?;
+    let export_request = ExportRequest {
+        path: args.output.clone(),
+        format: target,
+        profile,
+        strip_personal: args.strip_personal,
+    };
+    export(&result, &export_request)?;
     let message = format!(
-        "Wrote {} ({} × {}, {} of {} frames)
-",
+        "Wrote {} ({} × {}, {} of {} frames)\n",
         args.output.display(),
-        pixels.width(),
-        pixels.height(),
-        method_name(settings.method),
-        alignment.frames.len(),
+        result.image.width(),
+        result.image.height(),
+        method_name(result.method),
+        result.alignment.frames.len(),
     );
     out.write_all(message.as_bytes())?;
-    if let (Some(path), Some(depth)) = (&args.depth_map, depth_image) {
-        write_depth(path, &cut(depth))?;
+    if let (Some(path), Some(depth)) = (&args.depth_map, &result.depth) {
+        export_depth(depth, path)?;
         writeln!(out, "Wrote {}", path.display())?;
     }
     Ok(())

@@ -1,0 +1,42 @@
+//! StackWerk's processing pipeline, shared by the desktop app and the
+//! command-line tool: import with thumbnails, alignment, fusion, previews and
+//! export. Every long step reports progress to an [`Observer`] and stops when
+//! the observer asks for it. Frames are read one after the other, so memory
+//! stays at the size of a few frames.
+
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
+pub mod export;
+pub mod import;
+pub mod load;
+pub mod observer;
+pub mod stack;
+
+pub use export::{ExportRequest, export, export_depth, preview};
+pub use import::{FrameInfo, expand, import, is_supported};
+pub use load::load;
+pub use observer::{Observer, Silent, Stage};
+pub use stack::{StackRequest, StackResult, align, method_name, stack};
+
+/// Why a pipeline step failed.
+#[derive(Debug, thiserror::Error)]
+pub enum PipelineError {
+    /// Reading or writing a file failed.
+    #[error(transparent)]
+    Io(#[from] stackwerk_io::IoError),
+    /// Color management failed.
+    #[error(transparent)]
+    Color(#[from] stackwerk_color::ColorError),
+    /// The frames cannot be aligned.
+    #[error(transparent)]
+    Align(#[from] stackwerk_align::AlignError),
+    /// The request cannot be carried out.
+    #[error("{0}")]
+    Invalid(String),
+    /// The observer asked to stop.
+    #[error("cancelled")]
+    Cancelled,
+}
+
+/// Result of a pipeline step.
+pub type Result<T> = std::result::Result<T, PipelineError>;

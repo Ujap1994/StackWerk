@@ -39,6 +39,23 @@ pub enum CliError {
     Usage(String),
 }
 
+impl From<stackwerk_pipeline::PipelineError> for CliError {
+    fn from(error: stackwerk_pipeline::PipelineError) -> Self {
+        use stackwerk_pipeline::PipelineError;
+        match error {
+            PipelineError::Io(e) => Self::Image(e),
+            PipelineError::Color(e) => Self::Color(e),
+            // A bad manual order is a usage error.
+            PipelineError::Align(stackwerk_align::AlignError::InvalidOrder(message)) => {
+                Self::Usage(format!("invalid frame order: {message}"))
+            }
+            PipelineError::Align(e) => Self::Align(e),
+            PipelineError::Invalid(message) => Self::Usage(message),
+            PipelineError::Cancelled => Self::Usage("cancelled".into()),
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(
     name = "stackwerk",
@@ -154,5 +171,29 @@ impl RawArgs {
                 half_size: self.half_size,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_errors_map() {
+        use stackwerk_pipeline::PipelineError;
+        let order = PipelineError::Align(stackwerk_align::AlignError::InvalidOrder("x".into()));
+        assert!(matches!(CliError::from(order), CliError::Usage(_)));
+        assert!(matches!(
+            CliError::from(PipelineError::Align(stackwerk_align::AlignError::Empty)),
+            CliError::Align(_)
+        ));
+        assert!(matches!(
+            CliError::from(PipelineError::Cancelled),
+            CliError::Usage(_)
+        ));
+        assert!(matches!(
+            CliError::from(PipelineError::Invalid("x".into())),
+            CliError::Usage(_)
+        ));
     }
 }

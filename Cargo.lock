@@ -1034,6 +1034,7 @@ dependencies = [
  "stackwerk-fuse",
  "stackwerk-io",
  "stackwerk-lab",
+ "stackwerk-pipeline",
  "tempfile",
  "thiserror",
 ]
@@ -1115,6 +1116,20 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "stackwerk-core",
+]
+
+[[package]]
+name = "stackwerk-pipeline"
+version = "0.4.0"
+dependencies = [
+ "stackwerk-align",
+ "stackwerk-color",
+ "stackwerk-core",
+ "stackwerk-fuse",
+ "stackwerk-io",
+ "stackwerk-lab",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

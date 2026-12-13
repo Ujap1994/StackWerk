@@ -11,15 +11,13 @@ use std::path::{Path, PathBuf};
 use clap::{Args, ValueEnum};
 use serde_json::{Value, json};
 use stackwerk_align::{
-    AlignOptions, Aligner, Flag, Interpolation, Method, MotionModel, OrderMode, OrderSource,
-    ReferenceChoice, StackAlignment, Strategy, coverage_mask, fill_invalid, finish, order_frames,
-    reference_position, summarize, warp_frame,
+    AlignOptions, Flag, Interpolation, Method, MotionModel, OrderMode, OrderSource,
+    ReferenceChoice, StackAlignment, Strategy, coverage_mask, fill_invalid, warp_frame,
 };
 use stackwerk_color::{ColorSpace, OutputProfile, from_working};
 use stackwerk_core::{Image, Rect};
 use stackwerk_io::{
-    DecodeOptions, MetadataPolicy, OutputFormat, OutputMetadata, ProcessingInfo, RawOptions,
-    SampleDepth, subject_distance, write,
+    DecodeOptions, MetadataPolicy, OutputFormat, OutputMetadata, ProcessingInfo, SampleDepth, write,
 };
 
 use super::convert::{ColorArg, CompressionArg, DepthArg, compression, depth, profile_for};
@@ -143,7 +141,7 @@ pub(crate) struct AlignArgs {
 }
 
 /// The alignment options for the arguments.
-fn align_options(args: &AlignmentArgs) -> Result<AlignOptions, CliError> {
+pub(crate) fn align_options(args: &AlignmentArgs) -> Result<AlignOptions, CliError> {
     let order = match (&args.manual_order, args.order) {
         (Some(positions), _) => {
             if positions.contains(&0) {
@@ -352,39 +350,12 @@ pub(crate) fn align(
     decode: DecodeOptions,
 ) -> Result<StackAlignment, CliError> {
     let options = align_options(alignment)?;
-    let preview = DecodeOptions {
-        raw: RawOptions {
-            half_size: true,
-            ..decode.raw
-        },
-    };
-    let mut summaries = Vec::with_capacity(inputs.len());
-    for path in inputs {
-        let (image, info) = load(path, preview)?;
-        summaries.push(summarize(
-            &image,
-            info.exif.as_deref().and_then(subject_distance),
-        ));
-    }
-    let order =
-        order_frames(&summaries, &options.order).map_err(|e| CliError::Usage(e.to_string()))?;
-    let position = reference_position(&order, &summaries, options.reference);
-    let first = order.order[position];
-    let (reference, _) = load(&inputs[first], decode)?;
-    let (width, height) = (reference.width(), reference.height());
-    let mut aligner = Aligner::new(&reference, first, &options);
-    drop(reference);
-    let mut frames = Vec::with_capacity(inputs.len());
-    for &index in order.order[..position].iter().rev() {
-        frames.push(aligner.next(&load(&inputs[index], decode)?.0, index)?);
-    }
-    frames.reverse();
-    frames.push(aligner.reference().clone());
-    aligner.restart();
-    for &index in &order.order[position + 1..] {
-        frames.push(aligner.next(&load(&inputs[index], decode)?.0, index)?);
-    }
-    Ok(finish(width, height, order, position, frames))
+    Ok(stackwerk_pipeline::align(
+        inputs,
+        &options,
+        decode,
+        &stackwerk_pipeline::Silent,
+    )?)
 }
 
 /// Resamples and writes every frame (pass 3), outwards from the reference so
