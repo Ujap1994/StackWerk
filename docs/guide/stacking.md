@@ -55,15 +55,29 @@ Choosing a method directly switches the preset to **Custom**.
 Click **Render**. StackWerk then
 
 1. checks the order of the frames,
-2. aligns every frame to the middle one: shift, rotation, focus breathing,
-   brightness differences and color fringes,
-3. fuses the frames into one sharp image (the Depth Map method reads the
-   frames a second time to compose the result).
+2. aligns every frame to the middle one (shift, rotation, focus breathing,
+   brightness differences and color fringes) and fuses it into the result
+   right away, while the next frames are already being read (the Depth Map
+   method reads the frames a second time to compose the result).
+
+StackWerk uses at most a quarter of the computer's memory for this; on a
+computer with more memory it reads more frames at the same time.
 
 The progress bar names the current step. **Cancel** stops the work at once;
 nothing is changed on disk. Frames worth a second look — a sudden jump
 (bumped camera), a moving subject or a frame that could not be aligned
 precisely — are listed below the button after rendering.
+
+### Trying another method
+
+After the first render, choose another subject or method at any time: within
+about a second the viewer shows a **preview** of the new setting, made from
+small copies of the aligned frames, and the inspector says so. StackWerk then
+renders the new setting at full resolution, reusing the alignment, so this
+takes less time than the first render. While it runs you can keep trying other
+settings; each choice replaces the one before. The preview cannot be zoomed
+into at full resolution or exported; both work again once the full render is
+done.
 
 ## 5. Look at the result
 

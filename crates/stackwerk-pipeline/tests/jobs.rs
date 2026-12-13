@@ -131,6 +131,66 @@ fn import_render_export_and_tiles() {
 }
 
 #[test]
+fn previews_other_settings_and_keeps_the_alignment() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let jobs = Jobs::new();
+    let preview = |params: Value| {
+        outcome(
+            &jobs,
+            &json!({ "method": "stack.preview", "params": params }),
+        )
+    };
+    // Nothing stacked yet, or settings that do not exist.
+    assert_eq!(
+        preview(json!({ "method": "weighted" }))["error"]["code"],
+        "invalidRequest"
+    );
+    let render = |paths: &[String]| {
+        outcome(
+            &jobs,
+            &json!({ "method": "stack.render", "params": { "paths": paths, "method": "pyramid", "previewSize": 64 } }),
+        )
+    };
+    let first = render(&files);
+    let width = first["result"]["width"].as_u64().unwrap();
+    for method in ["weighted", "depthmap", "pyramid"] {
+        let shown = preview(json!({ "method": method, "previewSize": 64 }));
+        assert_eq!(shown["result"]["method"], method);
+        assert_eq!(shown["result"]["proxy"], true);
+        assert_eq!(shown["result"]["width"].as_u64(), Some(width));
+    }
+    let uncropped = preview(json!({ "crop": false }));
+    assert_eq!(uncropped["result"]["width"].as_u64(), Some(160));
+    assert_eq!(
+        preview(json!({ "preset": "x" }))["error"]["code"],
+        "invalidRequest"
+    );
+    // The same frames again: alignment and proxies carry over.
+    let again = render(&files);
+    // The same image; only the time stamp of the embedded color profile in
+    // the JPEG header may differ.
+    let image_data = |reply: &Value| {
+        let url = reply["result"]["preview"].as_str().unwrap().to_owned();
+        url[url.len() / 2..].to_owned()
+    };
+    assert_eq!(image_data(&again), image_data(&first));
+    assert_eq!(preview(json!({}))["result"]["proxy"], true);
+    // Other frames start over.
+    let fewer = render(&files[..2]);
+    assert_eq!(fewer["result"]["frames"].as_array().unwrap().len(), 2);
+    // A cancelled render leaves no full result, but previews still work.
+    let id = jobs.start(
+        &json!({ "method": "stack.render", "params": { "paths": &files[..2] } }).to_string(),
+    );
+    assert!(jobs.cancel(id));
+    finish(&jobs, id);
+    let tile = outcome(&jobs, &json!({ "method": "result.tile", "params": {} }));
+    assert_eq!(tile["error"]["code"], "invalidRequest");
+    assert_eq!(preview(json!({}))["result"]["proxy"], true);
+}
+
+#[test]
 fn errors_and_cancellation() {
     let jobs = Jobs::new();
     assert_eq!(

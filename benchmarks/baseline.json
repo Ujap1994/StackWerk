@@ -2,86 +2,134 @@
   "baselines": {
     "darwin-arm64 Apple M3": {
       "calibration": {
-        "ns": 3459396,
+        "ns": 3504396,
         "normalized": 1
       },
       "decode/tiff16-deflate-2mp": {
-        "ns": 37628054,
-        "normalized": 10.87705888542393
+        "ns": 39053166,
+        "normalized": 11.144050501141994
       },
       "decode/png16-2mp": {
-        "ns": 38275208,
-        "normalized": 11.064130270139643
+        "ns": 39020466,
+        "normalized": 11.134719363907504
       },
       "decode/jpeg-2mp": {
-        "ns": 14436866,
-        "normalized": 4.173233130870244
+        "ns": 14879738,
+        "normalized": 4.246020712271101
       },
       "decode/dng-linear-0.8mp": {
-        "ns": 5463523,
-        "normalized": 1.579328587996286
+        "ns": 5703076,
+        "normalized": 1.6274062634473958
       },
       "encode/tiff16-deflate-2mp": {
-        "ns": 232941479,
-        "normalized": 67.33588146601315
+        "ns": 55956406,
+        "normalized": 15.967489404736222
       },
       "encode/jpeg95-2mp": {
-        "ns": 40361520,
-        "normalized": 11.667215895491584
+        "ns": 40620802,
+        "normalized": 11.591384649451717
       },
       "color/srgb-to-working-2mp": {
-        "ns": 204416979,
-        "normalized": 59.09036693110589
+        "ns": 48002526,
+        "normalized": 13.697802988018477
       },
       "lab/defocus-512x384": {
-        "ns": 39993641,
-        "normalized": 11.560873921343495
+        "ns": 39191825,
+        "normalized": 11.183617661930901
       },
       "lab/ssim-1mp": {
-        "ns": 176900979,
-        "normalized": 51.13637727510814
+        "ns": 191555854,
+        "normalized": 54.661589044160536
+      },
+      "align/phase-correlation-512": {
+        "ns": 8604702,
+        "normalized": 2.455402300424952
+      },
+      "align/ecc-similarity-1mp": {
+        "ns": 29249991,
+        "normalized": 8.346656884667144
+      },
+      "align/warp-bicubic-2mp": {
+        "ns": 18186579,
+        "normalized": 5.189647231648478
+      },
+      "fuse/weighted-2mp": {
+        "ns": 43950348,
+        "normalized": 12.541490174055673
+      },
+      "fuse/pyramid-2mp": {
+        "ns": 75999291,
+        "normalized": 21.686844466207585
+      },
+      "fuse/depthmap-2mp": {
+        "ns": 62909576,
+        "normalized": 17.95161734004947
       }
     },
     "linux-x64 AMD EPYC 7763 64-Core Processor": {
       "calibration": {
-        "ns": 7224854,
+        "ns": 7097466,
         "normalized": 1
       },
       "decode/tiff16-deflate-2mp": {
-        "ns": 62736189,
-        "normalized": 8.68338502065232
+        "ns": 61763386,
+        "normalized": 8.7021742689574
       },
       "decode/png16-2mp": {
-        "ns": 59342988,
-        "normalized": 8.21372833278015
+        "ns": 59595459,
+        "normalized": 8.396723422134041
       },
       "decode/jpeg-2mp": {
-        "ns": 20329386,
-        "normalized": 2.813812708187598
+        "ns": 20423466,
+        "normalized": 2.8775715163693634
       },
       "decode/dng-linear-0.8mp": {
-        "ns": 16769641,
-        "normalized": 2.321104481834512
+        "ns": 16500324,
+        "normalized": 2.3248190269597626
       },
       "encode/tiff16-deflate-2mp": {
-        "ns": 428644849,
-        "normalized": 59.329205683602744
+        "ns": 174522129,
+        "normalized": 24.58935752562957
       },
       "encode/jpeg95-2mp": {
-        "ns": 116464453,
-        "normalized": 16.11997322022009
+        "ns": 115094810,
+        "normalized": 16.216324248682557
       },
       "color/srgb-to-working-2mp": {
-        "ns": 377904530,
-        "normalized": 52.306182242575424
+        "ns": 134321415,
+        "normalized": 18.925263608166635
       },
       "lab/defocus-512x384": {
-        "ns": 91032326,
-        "normalized": 12.599884509776945
+        "ns": 89155053,
+        "normalized": 12.561532947110983
       },
       "lab/ssim-1mp": {
-        "ns": 428883632,
-        "normalized": 59.36225590164175
+        "ns": 430154618,
+        "normalized": 60.60678811282787
+      },
+      "align/phase-correlation-512": {
+        "ns": 18281837,
+        "normalized": 2.5758259356226576
+      },
+      "align/ecc-similarity-1mp": {
+        "ns": 162578908,
+        "normalized": 22.90661314897458
+      },
+      "align/warp-bicubic-2mp": {
+        "ns": 69697433,
+        "normalized": 9.820044646920465
+      },
+      "fuse/weighted-2mp": {
+        "ns": 126202124,
+        "normalized": 17.781293210844545
+      },
+      "fuse/pyramid-2mp": {
+        "ns": 271295392,
+        "normalized": 38.22426088409582
+      },
+      "fuse/depthmap-2mp": {
+        "ns": 167774710,
+        "normalized": 23.63867752237207
       }
     },
     "linux-x64 AMD EPYC 9V74 80-Core Processor": {

@@ -1129,6 +1129,7 @@ dependencies = [
 name = "stackwerk-pipeline"
 version = "0.5.0"
 dependencies = [
+ "half",
  "rayon",
  "serde_json",
  "stackwerk-align",

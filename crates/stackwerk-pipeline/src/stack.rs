@@ -16,6 +16,7 @@ use stackwerk_io::{DecodeOptions, Format, RawOptions, SourceInfo, subject_distan
 use crate::load::load;
 use crate::memory::{self, DEFAULT_MEMORY_BUDGET};
 use crate::observer::{Observer, Stage, check};
+use crate::proxy::{self, Proxies};
 use crate::{PipelineError, Result};
 
 /// A stable name of a fusion method.
@@ -152,6 +153,12 @@ pub struct StackRequest {
     /// Memory the pipeline may use, in bytes (it decides how many frames are
     /// decoded at the same time; see [`memory`](crate::memory)).
     pub memory_budget: u64,
+    /// Keep proxies of the aligned frames for fast previews of other fusion
+    /// settings (see [`Proxies`]).
+    pub proxies: bool,
+    /// The alignment of these frames from an earlier stack with the same
+    /// alignment options: ordering and aligning are skipped.
+    pub known_alignment: Option<StackAlignment>,
 }
 
 /// A stacked result in the working space.
@@ -167,6 +174,8 @@ pub struct StackResult {
     pub info: SourceInfo,
     /// The fusion method used.
     pub method: Method,
+    /// Proxies of the aligned frames, if asked for.
+    pub proxies: Option<Proxies>,
 }
 
 /// The crop of the result: the common area when asked for.
@@ -235,6 +244,60 @@ impl Fusing {
             Fusion::Pyramid(f) => f.add_owned(image, valid),
             Fusion::Weighted(f) => f.add(&image, valid),
         }
+    }
+}
+
+impl Fusing {
+    /// The fused image and the depth map, if one was made (the Depth Map
+    /// method composes its image in a second pass).
+    fn finish(
+        self,
+        compose: impl FnOnce(DepthMapFusion) -> Result<(Image, Image)>,
+    ) -> Result<(Image, Option<Image>)> {
+        let (image, depth) = match self.fusion.expect("a stack has at least one frame") {
+            Fusion::DepthMap(fusion) => {
+                let (image, depth) = compose(fusion)?;
+                (image, Some(depth))
+            }
+            Fusion::Pyramid(fusion) => (fusion.finish(), None),
+            Fusion::Weighted(fusion) => (fusion.finish(), None),
+        };
+        let depth = depth.or_else(|| {
+            self.depth.map(|mut fusion| {
+                fusion.plan();
+                fusion.depth_image()
+            })
+        });
+        Ok((image, depth))
+    }
+}
+
+/// Where each frame goes: from a known alignment, or by aligning it.
+struct Placing<'a> {
+    known: Option<&'a StackAlignment>,
+    options: &'a AlignOptions,
+    /// Position of the reference in focus order.
+    position: usize,
+    aligner: Option<Aligner>,
+}
+
+impl Placing<'_> {
+    /// The alignment of the frame at focus position `at` (input `index`);
+    /// frames come outwards from the reference.
+    fn place(&mut self, at: usize, index: usize, image: &Image) -> Result<FrameAlignment> {
+        if let Some(known) = self.known {
+            return Ok(known.frames[at].clone());
+        }
+        if let Some(running) = self.aligner.as_mut() {
+            if at == self.position + 1 {
+                running.restart();
+            }
+            return Ok(running.next(image, index)?);
+        }
+        let first = Aligner::new(image, index, self.options);
+        let own = first.reference().clone();
+        self.aligner = Some(first);
+        Ok(own)
     }
 }
 
@@ -329,6 +392,25 @@ fn compose_pass(
     Ok((fusion.finish(), depth_image))
 }
 
+/// The frame order, the position of the reference and the pixels of a
+/// frame: from a known alignment, or from the ordering pass.
+fn ordering(request: &StackRequest, observer: &dyn Observer) -> Result<(FrameOrder, usize, u64)> {
+    match &request.known_alignment {
+        Some(known) => Ok((
+            known.order.clone(),
+            known.reference,
+            (known.width * known.height) as u64,
+        )),
+        None => order_pass(
+            &request.inputs,
+            &request.alignment,
+            request.decode,
+            request.memory_budget,
+            observer,
+        ),
+    }
+}
+
 /// Aligns and fuses a stack. After a quick pass for the order, every frame
 /// is read once (the Depth Map method reads them twice): it is aligned,
 /// resampled and fused right away, while the next frame is being decoded.
@@ -342,15 +424,12 @@ fn compose_pass(
 ///
 /// Never: a stack has at least one frame and its reference among them.
 pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackResult> {
-    let budget = request.memory_budget;
-    let (order, position, pixels) = order_pass(
-        &request.inputs,
-        &request.alignment,
-        request.decode,
-        budget,
-        observer,
-    )?;
+    let (order, position, pixels) = ordering(request, observer)?;
     let count = order.order.len();
+    // Proxies take their share of the budget first.
+    let budget = request
+        .memory_budget
+        .saturating_sub(u64::from(request.proxies) * proxy::MAX_BYTES);
     let decoders = memory::decoders(
         budget,
         pixels,
@@ -358,7 +437,12 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
     );
     let sequence = outwards(position, count);
     let settings = request.fusion;
-    let mut aligner: Option<Aligner> = None;
+    let mut placing = Placing {
+        known: request.known_alignment.as_ref(),
+        options: &request.alignment,
+        position,
+        aligner: None,
+    };
     let mut frames: Vec<Option<FrameAlignment>> = vec![None; count];
     let mut fusing = Fusing {
         settings,
@@ -368,6 +452,7 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
     };
     let mut reference_info = None;
     let mut size = (0, 0);
+    let mut proxies: Option<Proxies> = None;
     let mut done = 0;
     each_frame(
         &request.inputs,
@@ -378,23 +463,18 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
         observer,
         |at, image, info| {
             let index = order.order[at];
-            let placement = match aligner.as_mut() {
-                None => {
-                    size = (image.width(), image.height());
-                    reference_info = Some(info);
-                    let first = Aligner::new(&image, index, &request.alignment);
-                    let own = first.reference().clone();
-                    aligner = Some(first);
-                    own
-                }
-                Some(running) => {
-                    if at == position + 1 {
-                        running.restart();
-                    }
-                    running.next(&image, index)?
-                }
-            };
+            if reference_info.is_none() {
+                size = (image.width(), image.height());
+                reference_info = Some(info);
+            }
+            let placement = placing.place(at, index, &image)?;
             let warped = warp_frame(image, &placement, request.interpolation);
+            if request.proxies {
+                let (w, h) = size;
+                proxies
+                    .get_or_insert_with(|| Proxies::new(w, h, count))
+                    .add(at, &warped);
+            }
             fusing.add(at, warped);
             frames[at] = Some(placement);
             done += 1;
@@ -403,43 +483,36 @@ pub fn stack(request: &StackRequest, observer: &dyn Observer) -> Result<StackRes
         },
     )?;
     // The aligner's frames are not needed any more.
-    drop(aligner);
-    let alignment = finish(
-        size.0,
-        size.1,
-        order,
-        position,
-        frames.into_iter().flatten().collect(),
-    );
-    let crop = crop_area(request.crop, alignment.crop)?;
-    let (image, depth_image) = match fusing.fusion.expect("a stack has at least one frame") {
-        Fusion::DepthMap(f) => {
-            let decoders = memory::decoders(budget, pixels, memory::COMPOSE);
-            let (image, depth_image) =
-                compose_pass(f, request, &alignment, &sequence, decoders, observer)?;
-            (image, Some(depth_image))
-        }
-        Fusion::Pyramid(f) => (f.finish(), None),
-        Fusion::Weighted(f) => (f.finish(), None),
+    drop(placing);
+    let alignment = match request.known_alignment.clone() {
+        Some(known) => known,
+        None => finish(
+            size.0,
+            size.1,
+            order,
+            position,
+            frames.into_iter().flatten().collect(),
+        ),
     };
-    let depth_image = depth_image.or_else(|| {
-        fusing.depth.map(|mut d| {
-            d.plan();
-            d.depth_image()
-        })
-    });
+    if let Some(proxies) = proxies.as_mut() {
+        proxies.set_crop(alignment.crop);
+    }
+    let crop = crop_area(request.crop, alignment.crop)?;
+    let (image, depth_image) = fusing.finish(|fusion| {
+        let decoders = memory::decoders(budget, pixels, memory::COMPOSE);
+        compose_pass(fusion, request, &alignment, &sequence, decoders, observer)
+    })?;
     let cut = |image: Image| match crop {
         Some(rect) => image.region(rect),
         None => image,
     };
     Ok(StackResult {
         image: cut(image),
-        depth: depth_image
-            .filter(|_| request.depth_map || settings.method == Method::DepthMap)
-            .map(cut),
+        depth: depth_image.map(cut),
         alignment,
         info: reference_info.expect("the reference is one of the frames"),
         method: settings.method,
+        proxies,
     })
 }
 

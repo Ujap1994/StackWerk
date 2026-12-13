@@ -58,6 +58,8 @@ fn request(inputs: Vec<PathBuf>, method: Method, depth_map: bool) -> StackReques
         crop: true,
         decode: DecodeOptions::default(),
         memory_budget: DEFAULT_MEMORY_BUDGET,
+        proxies: false,
+        known_alignment: None,
     }
 }
 
@@ -207,6 +209,61 @@ fn the_memory_budget_changes_the_speed_not_the_result() {
         assert_eq!(ample.image, tiny.image, "{method:?}");
         assert_eq!(ample.depth, tiny.depth, "{method:?}");
     }
+}
+
+#[test]
+fn proxies_preview_every_method_and_alignments_carry_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 4);
+    let first = stack(
+        &StackRequest {
+            proxies: true,
+            ..request(files.clone(), Method::Pyramid, false)
+        },
+        &Silent,
+    )
+    .unwrap();
+    let proxies = first.proxies.as_ref().unwrap();
+    // Small frames need no reduction.
+    assert_eq!(proxies.factor(), 1);
+    assert_eq!(proxies.size(), (160, 120));
+    for method in [Method::DepthMap, Method::Pyramid, Method::Weighted] {
+        let settings = Settings {
+            method,
+            ..Settings::default()
+        };
+        let with_depth = method == Method::Weighted;
+        let (image, depth) = proxies.fuse(&settings, with_depth, true);
+        assert_eq!(
+            (image.width(), image.height()),
+            (first.image.width(), first.image.height()),
+            "{method:?}"
+        );
+        assert_eq!(depth.is_some(), method != Method::Pyramid, "{method:?}");
+    }
+    let (uncropped, _) = proxies.fuse(&Settings::default(), false, false);
+    assert_eq!(uncropped.width(), 160);
+    // The known alignment gives the same result without ordering and aligning.
+    let recorder = Recorder::new(usize::MAX);
+    let again = stack(
+        &StackRequest {
+            known_alignment: Some(first.alignment.clone()),
+            ..request(files, Method::Pyramid, false)
+        },
+        &recorder,
+    )
+    .unwrap();
+    assert_eq!(again.image, first.image);
+    assert_eq!(again.alignment, first.alignment);
+    assert!(again.proxies.is_none());
+    let stages: Vec<Stage> = recorder
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|e| e.0)
+        .collect();
+    assert!(!stages.contains(&Stage::Order));
 }
 
 /// Deletes a frame once the frames are in order.

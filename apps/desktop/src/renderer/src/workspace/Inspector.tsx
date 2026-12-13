@@ -1,22 +1,23 @@
-import type { Dispatch, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
   fraction,
   METHODS,
   PRESETS,
-  type Action,
   type FusionChoice,
   type Progress,
   type RenderResult,
 } from './model';
+import type { FusionAction } from './use-workspace';
 
 export function Inspector({
   fusion,
   rendering,
   result,
   canRender,
-  dispatch,
+  locked,
+  onFusion,
   onRender,
   onCancel,
   onExport,
@@ -25,7 +26,9 @@ export function Inspector({
   rendering: Progress | null;
   result: RenderResult | null;
   canRender: boolean;
-  dispatch: Dispatch<Action>;
+  /** The fusion choice cannot change (while importing or a first render runs). */
+  locked: boolean;
+  onFusion: (action: FusionAction) => void;
   onRender: () => void;
   onCancel: () => void;
   onExport: () => void;
@@ -43,11 +46,11 @@ export function Inspector({
           <select
             data-testid="preset"
             value={fusion.preset ?? 'custom'}
-            disabled={busy}
+            disabled={locked}
             onChange={(event) => {
               const value = event.target.value;
               if (value !== 'custom') {
-                dispatch({ type: 'preset', preset: value as (typeof PRESETS)[number] });
+                onFusion({ type: 'preset', preset: value as (typeof PRESETS)[number] });
               }
             }}
           >
@@ -61,7 +64,7 @@ export function Inspector({
             </option>
           </select>
         </label>
-        <fieldset className="control" disabled={busy}>
+        <fieldset className="control" disabled={locked}>
           <legend className="control__label">{t('inspector.method')}</legend>
           {METHODS.map((method) => (
             <label key={method} className="choice">
@@ -71,7 +74,7 @@ export function Inspector({
                 value={method}
                 checked={fusion.method === method}
                 onChange={() => {
-                  dispatch({ type: 'method', method });
+                  onFusion({ type: 'method', method });
                 }}
               />
               <span>
@@ -109,6 +112,11 @@ export function Inspector({
         {!canRender && !busy ? (
           <p className="inspector__hint">{t('inspector.needFrames')}</p>
         ) : null}
+        {result !== null && !result.full ? (
+          <p className="inspector__hint" data-testid="preview-note">
+            {t('inspector.preview')}
+          </p>
+        ) : null}
         {result !== null && result.flagged.length > 0 ? (
           <p className="inspector__hint" data-testid="flagged">
             {t('inspector.flagged', { names: result.flagged.join(', ') })}
@@ -118,7 +126,7 @@ export function Inspector({
           type="button"
           className="button"
           data-testid="export"
-          disabled={result === null || busy}
+          disabled={result === null || !result.full || busy}
           onClick={onExport}
         >
           {t('inspector.export')}

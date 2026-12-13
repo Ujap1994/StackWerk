@@ -35,6 +35,11 @@ export interface Progress {
   readonly total: number;
 }
 
+export interface FusionChoice {
+  readonly preset: Preset | null;
+  readonly method: Method;
+}
+
 export interface RenderResult {
   readonly width: number;
   readonly height: number;
@@ -42,11 +47,13 @@ export interface RenderResult {
   readonly preview: string;
   /** Frames the alignment flagged (file names). */
   readonly flagged: readonly string[];
-}
-
-export interface FusionChoice {
-  readonly preset: Preset | null;
-  readonly method: Method;
+  /** The fusion settings it shows. */
+  readonly fusion: FusionChoice;
+  /**
+   * The full-resolution result. A quick preview from reduced frames has no
+   * detail to zoom into and cannot be exported.
+   */
+  readonly full: boolean;
 }
 
 export interface WorkspaceState {
@@ -78,6 +85,7 @@ export type Action =
   | { readonly type: 'renderStarted' }
   | { readonly type: 'renderProgress'; readonly progress: Progress }
   | { readonly type: 'rendered'; readonly result: RenderResult }
+  | { readonly type: 'previewed'; readonly result: RenderResult }
   | { readonly type: 'failed'; readonly message: string }
   | { readonly type: 'cancelled' }
   | { readonly type: 'notice'; readonly message: string | null }
@@ -112,6 +120,8 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       return {
         ...state,
         rendering: { stage: 'order', done: 0, total: 0 },
+        // The engine frees the last full result while it renders a new one.
+        result: state.result === null ? null : { ...state.result, full: false },
         error: null,
         notice: null,
       };
@@ -119,6 +129,8 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       return { ...state, rendering: action.progress };
     case 'rendered':
       return { ...state, rendering: null, result: action.result };
+    case 'previewed':
+      return { ...state, result: action.result };
     case 'failed':
       return { ...state, importing: null, rendering: null, error: action.message };
     case 'cancelled':
@@ -153,6 +165,18 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
     case 'dismiss':
       return { ...state, error: null, notice: null };
   }
+}
+
+/** Whether two fusion choices are the same. */
+export function sameFusion(a: FusionChoice, b: FusionChoice): boolean {
+  return a.preset === b.preset && a.method === b.method;
+}
+
+/** The engine parameters of a fusion choice. */
+export function fusionParams(fusion: FusionChoice): Record<string, string> {
+  return fusion.preset === null
+    ? { method: fusion.method }
+    : { method: fusion.method, preset: fusion.preset };
 }
 
 /** The paths that go into a render, in filmstrip order. */

@@ -167,6 +167,80 @@ describe('Workspace', () => {
     expect(screen.getByTestId('viewer-caption')).toHaveTextContent('Result · 100 × 80 px');
   });
 
+  it('previews another fusion choice and renders it in full', async () => {
+    const ctx = await imported();
+    fireEvent.click(screen.getByTestId('render'));
+    // While the first render runs, the choice is locked.
+    expect(screen.getByTestId('preset')).toBeDisabled();
+    const full = (method: string, preview: string) => ({
+      type: 'result',
+      result: { width: 100, height: 80, method, preview, frames: [{ index: 2, flags: ['Jump'] }] },
+    });
+    ctx.reply(full('pyramid', 'data:full'));
+    await screen.findByTestId('flagged');
+    expect(screen.queryByTestId('preview-note')).toBeNull();
+
+    // Choosing the shown setting again does nothing.
+    fireEvent.change(screen.getByTestId('preset'), { target: { value: 'insects' } });
+    expect(ctx.jobs().filter((j) => j.method === 'stack.preview')).toHaveLength(0);
+
+    // A new method: a preview first, then the full render.
+    fireEvent.click(screen.getByLabelText(/Weighted/));
+    expect(ctx.last()).toMatchObject({
+      method: 'stack.preview',
+      params: { method: 'weighted', previewSize: 2048 },
+    });
+    ctx.reply({
+      type: 'result',
+      result: { width: 100, height: 80, method: 'weighted', preview: 'data:quick', proxy: true },
+    });
+    expect(await screen.findByTestId('preview-note')).toBeInTheDocument();
+    expect(screen.getByTestId('flagged')).toHaveTextContent('c.tif');
+    await waitFor(() => {
+      expect(ctx.last().method).toBe('stack.render');
+    });
+    expect(ctx.last().params).toMatchObject({ method: 'weighted' });
+    expect(screen.getByTestId('export')).toBeDisabled();
+    // The choice stays open while the full render runs; another choice
+    // cancels it, and a preview that comes too late is ignored.
+    const running = ctx.last().job;
+    fireEvent.click(screen.getByLabelText(/Depth Map/));
+    expect(ctx.port.sent).toContainEqual({ type: 'job.cancel', job: running });
+    const stale = ctx.last().job;
+    fireEvent.click(screen.getByLabelText(/Pyramid/));
+    const latest = ctx.last().job;
+    ctx.reply(
+      { type: 'result', result: { width: 1, height: 1, method: 'depthmap', preview: 'x' } },
+      stale,
+    );
+    // Without reduced frames, the full render alone shows the result.
+    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } }, latest);
+    await waitFor(() => {
+      expect(ctx.last().method).toBe('stack.render');
+    });
+    expect(ctx.last().params).toMatchObject({ method: 'pyramid' });
+    // The replaced render ends late: nothing changes.
+    ctx.reply({ type: 'error', error: { code: 'cancelled', message: 'cancelled' } }, running);
+    // The first render, the weighted one and this one; not the stale choice.
+    expect(ctx.jobs().filter((j) => j.method === 'stack.render')).toHaveLength(3);
+    expect(screen.queryByTestId('banner')).toBeNull();
+    const pyramid = ctx.last().job;
+    // Another choice replaces this render, which then finishes anyway.
+    fireEvent.click(screen.getByLabelText(/Weighted/));
+    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
+    await waitFor(() => {
+      expect(ctx.last().method).toBe('stack.render');
+    });
+    expect(ctx.last().params).toMatchObject({ method: 'weighted' });
+    ctx.reply(full('pyramid', 'data:late'), pyramid);
+    ctx.reply(full('weighted', 'data:again'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('preview-note')).toBeNull();
+    });
+    expect(screen.getByTestId('export')).toBeEnabled();
+    expect(screen.getByLabelText(/Weighted/)).toBeChecked();
+  });
+
   it('cannot render without included frames', async () => {
     await imported();
     for (const name of ['a.tif', 'b.tif', 'c.tif']) {

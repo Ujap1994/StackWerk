@@ -135,7 +135,8 @@ export function Workspace({
             rendering={state.rendering}
             result={state.result}
             canRender={includedPaths(state).length > 0 && state.importing === null}
-            dispatch={dispatch}
+            locked={state.importing !== null || (state.rendering !== null && state.result === null)}
+            onFusion={workspace.chooseFusion}
             onRender={() => {
               void workspace.render();
             }}

@@ -152,6 +152,8 @@ pub(crate) fn run(args: &StackArgs, out: &mut dyn Write) -> Result<(), CliError>
         crop: !args.keep_borders,
         decode: args.raw.decode_options(),
         memory_budget: args.memory,
+        proxies: false,
+        known_alignment: None,
     };
     let result = stack(&request, &Silent)?;
     out.write_all(summary(&result.alignment, &args.inputs).as_bytes())?;

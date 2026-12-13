@@ -34,6 +34,8 @@ describe('Viewer', () => {
       method: 'pyramid' as const,
       preview: 'data:p',
       flagged: [],
+      fusion: { preset: null, method: 'pyramid' as const },
+      full: true,
     };
     render(
       <I18nextProvider i18n={createI18n()}>

@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use stackwerk_align::{AlignOptions, Interpolation, MotionModel, OrderMode, ReferenceChoice};
+use stackwerk_align::{
+    AlignOptions, Interpolation, MotionModel, OrderMode, ReferenceChoice, StackAlignment,
+};
 use stackwerk_color::{ColorSpace, OutputProfile};
 use stackwerk_fuse::{Method, Preset, Settings};
 use stackwerk_io::{DecodeOptions, OutputFormat, SampleDepth, Subsampling, TiffCompression};
@@ -24,6 +26,7 @@ use crate::export::{ExportRequest, export, export_depth, preview};
 use crate::import::import;
 use crate::memory::DEFAULT_MEMORY_BUDGET;
 use crate::observer::{Observer, Stage};
+use crate::proxy::Proxies;
 use crate::stack::{StackRequest, StackResult, method_name, stack};
 
 /// Base64 (RFC 4648) of `bytes`.
@@ -115,12 +118,34 @@ impl Observer for Job {
     }
 }
 
+/// What the engine keeps of the last stack.
+#[derive(Default)]
+struct Rendered {
+    /// The request of the last render that got as far as aligning.
+    request: Option<StackRequest>,
+    /// Its alignment.
+    alignment: Option<StackAlignment>,
+    /// Proxies of its aligned frames (shared with running previews).
+    proxies: Option<Arc<Proxies>>,
+    /// The full result; gone while another render runs.
+    result: Option<StackResult>,
+}
+
+type Current = Mutex<Rendered>;
+
+/// Whether two requests stack the same frames the same way (so alignment
+/// and proxies carry over).
+fn same_frames(a: &StackRequest, b: &StackRequest) -> bool {
+    (&a.inputs, &a.alignment, a.interpolation, a.decode)
+        == (&b.inputs, &b.alignment, b.interpolation, b.decode)
+}
+
 /// The running and finished jobs, and the last rendered result.
 #[derive(Default)]
 pub struct Jobs {
     running: Mutex<HashMap<u32, Arc<Job>>>,
     next: AtomicU32,
-    current: Arc<Mutex<Option<StackResult>>>,
+    current: Arc<Current>,
 }
 
 impl Jobs {
@@ -189,15 +214,11 @@ impl Jobs {
 }
 
 /// Runs one method.
-fn run(
-    method: &str,
-    params: &Value,
-    job: &Job,
-    current: &Mutex<Option<StackResult>>,
-) -> Result<Value, Failure> {
+fn run(method: &str, params: &Value, job: &Job, current: &Current) -> Result<Value, Failure> {
     match method {
         "stack.import" => import_frames(params, job),
         "stack.render" => render(params, job, current),
+        "stack.preview" => preview_settings(params, current),
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
         "demo.create" => demo(params),
@@ -316,12 +337,20 @@ fn alignment(params: &Value) -> Result<AlignOptions, Failure> {
     })
 }
 
-fn render(
-    params: &Value,
-    job: &Job,
-    current: &Mutex<Option<StackResult>>,
-) -> Result<Value, Failure> {
-    let request = StackRequest {
+/// The JSON of a result's alignment report.
+fn frame_report(alignment: &StackAlignment) -> Vec<Value> {
+    alignment
+        .frames
+        .iter()
+        .map(|f| {
+            let flags: Vec<String> = f.flags.iter().map(|flag| format!("{flag:?}")).collect();
+            json!({ "index": f.index, "correlation": f.correlation, "flags": flags })
+        })
+        .collect()
+}
+
+fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure> {
+    let mut request = StackRequest {
         inputs: paths(params)?,
         alignment: alignment(params)?,
         interpolation: Interpolation::Bicubic,
@@ -332,26 +361,62 @@ fn render(
         memory_budget: params["memoryBudget"]
             .as_u64()
             .unwrap_or(DEFAULT_MEMORY_BUDGET),
+        proxies: true,
+        known_alignment: None,
     };
-    let result = stack(&request, job)?;
-    let frames: Vec<Value> = result
-        .alignment
-        .frames
-        .iter()
-        .map(|f| {
-            let flags: Vec<String> = f.flags.iter().map(|flag| format!("{flag:?}")).collect();
-            json!({ "index": f.index, "correlation": f.correlation, "flags": flags })
-        })
-        .collect();
+    {
+        // The last result is replaced: its memory is freed now. The same
+        // frames keep their alignment and proxies.
+        let mut rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+        rendered.result = None;
+        if rendered
+            .request
+            .as_ref()
+            .is_some_and(|last| same_frames(last, &request))
+        {
+            request.known_alignment.clone_from(&rendered.alignment);
+            request.proxies = false;
+        } else {
+            *rendered = Rendered::default();
+        }
+    }
+    let mut result = stack(&request, job)?;
     let value = json!({
         "width": result.image.width(),
         "height": result.image.height(),
         "method": method_name(result.method),
         "preview": jpeg_url(&preview(&result.image, size(params, "previewSize", 2048))?),
-        "frames": frames,
+        "frames": frame_report(&result.alignment),
     });
-    *current.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
+    let mut rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(proxies) = result.proxies.take() {
+        rendered.proxies = Some(Arc::new(proxies));
+    }
+    rendered.alignment = Some(result.alignment.clone());
+    rendered.result = Some(result);
+    request.known_alignment = None;
+    rendered.request = Some(request);
     Ok(value)
+}
+
+/// A preview of other fusion settings from the proxies of the last stack.
+fn preview_settings(params: &Value, current: &Current) -> Result<Value, Failure> {
+    let settings = settings(params)?;
+    let proxies = current
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .proxies
+        .clone()
+        .ok_or_else(no_result)?;
+    let (image, _) = proxies.fuse(&settings, false, params["crop"].as_bool().unwrap_or(true));
+    let factor = proxies.factor();
+    Ok(json!({
+        "width": image.width() * factor,
+        "height": image.height() * factor,
+        "method": method_name(settings.method),
+        "preview": jpeg_url(&preview(&image, size(params, "previewSize", 2048))?),
+        "proxy": true,
+    }))
 }
 
 /// The output format for a file name and options.
@@ -402,7 +467,7 @@ fn no_result() -> Failure {
     Failure::invalid("nothing has been rendered yet")
 }
 
-fn export_result(params: &Value, current: &Mutex<Option<StackResult>>) -> Result<Value, Failure> {
+fn export_result(params: &Value, current: &Current) -> Result<Value, Failure> {
     let path = PathBuf::from(
         params["path"]
             .as_str()
@@ -414,8 +479,8 @@ fn export_result(params: &Value, current: &Mutex<Option<StackResult>>) -> Result
         strip_personal: params["stripPersonal"].as_bool().unwrap_or(false),
         path,
     };
-    let guard = current.lock().unwrap_or_else(PoisonError::into_inner);
-    let result = guard.as_ref().ok_or_else(no_result)?;
+    let rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = rendered.result.as_ref().ok_or_else(no_result)?;
     export(result, &request)?;
     let depth_path = params["depthMapPath"].as_str().map(PathBuf::from);
     if let (Some(path), Some(depth)) = (&depth_path, &result.depth) {
@@ -446,9 +511,9 @@ fn demo(params: &Value) -> Result<Value, Failure> {
     Ok(json!({ "paths": list }))
 }
 
-fn tile(params: &Value, current: &Mutex<Option<StackResult>>) -> Result<Value, Failure> {
-    let guard = current.lock().unwrap_or_else(PoisonError::into_inner);
-    let result = guard.as_ref().ok_or_else(no_result)?;
+fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
+    let rendered = current.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = rendered.result.as_ref().ok_or_else(no_result)?;
     let (w, h) = (result.image.width(), result.image.height());
     let coordinate = |key: &str, limit: usize| {
         params[key]

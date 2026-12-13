@@ -176,6 +176,7 @@ export const en = {
       compose: 'Composing',
     },
     progress: '{{stage}} · {{done}} of {{total}}',
+    preview: 'Preview of the new setting; the full resolution follows.',
     flagged: 'Worth a look: {{names}}',
     needFrames: 'Include at least one frame.',
   },

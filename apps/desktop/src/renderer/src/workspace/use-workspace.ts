@@ -6,11 +6,14 @@ import type { SaveExtension, StackWerkApi } from '@shared/api';
 import type { EngineClient, EngineError, EngineJob, JobProgress } from '../engine-client';
 import {
   defaultExportPath,
+  fusionParams,
   includedPaths,
   INITIAL_STATE,
   reduce,
+  sameFusion,
   type Action,
   type Frame,
+  type FusionChoice,
   type Method,
   type RenderResult,
   type WorkspaceState,
@@ -45,7 +48,9 @@ export interface Workspace {
   readonly state: WorkspaceState;
   readonly dispatch: Dispatch<Action>;
   readonly importPaths: (paths: readonly string[]) => Promise<void>;
-  readonly render: () => Promise<void>;
+  readonly render: (fusion?: FusionChoice) => Promise<void>;
+  /** Changes the fusion choice; after a result, previews it and renders it again. */
+  readonly chooseFusion: (action: FusionAction) => void;
   readonly cancel: () => void;
   readonly exportResult: (options: ExportOptions) => Promise<void>;
   readonly loadTile: (
@@ -58,6 +63,15 @@ export interface Workspace {
 }
 
 type ImportedFrame = Omit<Frame, 'included'>;
+
+export type FusionAction = Extract<Action, { type: 'preset' } | { type: 'method' }>;
+
+interface PreviewReply {
+  readonly width: number;
+  readonly height: number;
+  readonly method: Method;
+  readonly preview: string;
+}
 
 interface RenderReply {
   readonly width: number;
@@ -76,15 +90,25 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const runningRef = useRef<EngineJob | null>(null);
+  /** Counts fusion choices, so that only the latest one is shown. */
+  const choiceRef = useRef(0);
 
-  /** Runs a job, reporting progress; failures become messages (and log lines). */
+  /**
+   * Runs a job, reporting progress; failures become messages (and log lines).
+   * A new job replaces (and cancels) a running one, whose end is ignored.
+   */
   const run = useCallback(
     async (method: string, params: unknown, onProgress?: (progress: JobProgress) => void) => {
+      runningRef.current?.cancel();
       const job = client.startJob(method, params, onProgress);
       runningRef.current = job;
       try {
-        return await job.result;
+        const value = await job.result;
+        return runningRef.current === job ? value : undefined;
       } catch (error) {
+        if (runningRef.current !== job) {
+          return undefined;
+        }
         // Jobs only ever fail with engine errors.
         const failure = error as EngineError;
         if (failure.code === 'cancelled') {
@@ -96,7 +120,9 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
         }
         return undefined;
       } finally {
-        runningRef.current = null;
+        if (runningRef.current === job) {
+          runningRef.current = null;
+        }
       }
     },
     [api, client, t],
@@ -121,33 +147,69 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
     [run, t],
   );
 
-  const render = useCallback(async () => {
-    const paths = includedPaths(state);
-    dispatch({ type: 'renderStarted' });
-    const params = {
-      paths,
-      order: 'given',
-      method: state.fusion.method,
-      ...(state.fusion.preset === null ? {} : { preset: state.fusion.preset }),
-      previewSize: 2048,
-    };
-    const reply = (await run('stack.render', params, (progress) => {
-      dispatch({ type: 'renderProgress', progress });
-    })) as RenderReply | undefined;
-    if (reply !== undefined) {
-      const flagged = reply.frames
-        .filter((f) => f.flags.length > 0)
-        .map((f) => baseName(paths[f.index] ?? ''));
-      const result: RenderResult = {
-        width: reply.width,
-        height: reply.height,
-        method: reply.method,
-        preview: reply.preview,
-        flagged,
-      };
-      dispatch({ type: 'rendered', result });
-    }
-  }, [run, state]);
+  const render = useCallback(
+    async (fusion: FusionChoice = state.fusion) => {
+      const paths = includedPaths(state);
+      dispatch({ type: 'renderStarted' });
+      const params = { paths, order: 'given', ...fusionParams(fusion), previewSize: 2048 };
+      const reply = (await run('stack.render', params, (progress) => {
+        dispatch({ type: 'renderProgress', progress });
+      })) as RenderReply | undefined;
+      if (reply !== undefined) {
+        const flagged = reply.frames
+          .filter((f) => f.flags.length > 0)
+          .map((f) => baseName(paths[f.index] ?? ''));
+        const result: RenderResult = {
+          width: reply.width,
+          height: reply.height,
+          method: reply.method,
+          preview: reply.preview,
+          flagged,
+          fusion,
+          full: true,
+        };
+        dispatch({ type: 'rendered', result });
+      }
+    },
+    [run, state],
+  );
+
+  const chooseFusion = useCallback(
+    (action: FusionAction) => {
+      dispatch(action);
+      const fusion = reduce(state, action).fusion;
+      const shown = state.result;
+      if (shown === null || (shown.full && sameFusion(shown.fusion, fusion))) {
+        return;
+      }
+      // A quick preview from the engine's reduced frames, then the full
+      // resolution (with the alignment it already has).
+      const choice = ++choiceRef.current;
+      runningRef.current?.cancel();
+      void (async () => {
+        let reply: PreviewReply | undefined;
+        try {
+          reply = (await client.startJob('stack.preview', {
+            ...fusionParams(fusion),
+            previewSize: 2048,
+          }).result) as PreviewReply;
+        } catch {
+          // Without reduced frames the full render alone shows the result.
+        }
+        if (choice !== choiceRef.current) {
+          return;
+        }
+        if (reply !== undefined) {
+          dispatch({
+            type: 'previewed',
+            result: { ...reply, flagged: shown.flagged, fusion, full: false },
+          });
+        }
+        await render(fusion);
+      })();
+    },
+    [client, render, state],
+  );
 
   const cancel = useCallback(() => {
     runningRef.current?.cancel();
@@ -184,5 +246,5 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
     [client],
   );
 
-  return { state, dispatch, importPaths, render, cancel, exportResult, loadTile };
+  return { state, dispatch, importPaths, render, chooseFusion, cancel, exportResult, loadTile };
 }

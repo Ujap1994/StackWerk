@@ -207,6 +207,9 @@ compression; CPU only, default memory budget of 4 GiB, including the 16-bit
 TIFF export): **105 s / 3.4 GB** (Weighted), **144 s / 4.0 GB** (Pyramid) and
 **149 s / 3.8 GB** (Depth Map), peak resident memory. One frame costs about
 4.4 CPU seconds; decoding, alignment and resampling are now the larger part.
+A preview of another fusion setting from the proxies of the 60 frames
+(1004 × 670 pixels each) takes **0.49 s** (Weighted), **0.87 s** (Pyramid) and
+**0.56 s** (Depth Map), including the JPEG for the viewer.
 
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
@@ -475,7 +478,7 @@ Goal: meet the budgets in §6 with bounded memory on any stack size.
 - [ ] GPU backend (wgpu, WGSL) for warping, pyramids, focus measures and
       blending; automatic CPU fallback; CPU/GPU parity tests.
 - [x] CPU path: rayon, SIMD, cache-friendly tiling.
-- [ ] Proxy preview ≤ 1 s with progressive refinement to full resolution.
+- [x] Proxy preview ≤ 1 s with progressive refinement to full resolution.
 - [ ] Disk cache for decoded and aligned frames (size limit, auto cleanup).
 - [ ] Measure on the reference machine and the CI runners; write the final
       budgets into §6.

@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Previews of another method or subject within a second: after a render, the
+  engine keeps small copies of the aligned frames (about 50 megapixels in
+  all) and fuses them with the new setting (0.5–0.9 s on the 60-frame
+  reference stack), then renders the setting at full resolution. A new
+  render of the same frames reuses their alignment.
 - Developer guide on profiling and performance; fusion benchmarks in the
   performance gate.
 

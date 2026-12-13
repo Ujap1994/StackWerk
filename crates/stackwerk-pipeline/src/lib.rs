@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod load;
 pub mod memory;
 pub mod observer;
+pub mod proxy;
 pub mod stack;
 
 pub use demo::write_demo_stack;
@@ -22,6 +23,7 @@ pub use jobs::{Jobs, base64};
 pub use load::load;
 pub use memory::DEFAULT_MEMORY_BUDGET;
 pub use observer::{Observer, Silent, Stage};
+pub use proxy::Proxies;
 pub use stack::{StackRequest, StackResult, align, method_name, stack};
 
 /// Why a pipeline step failed.

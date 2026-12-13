@@ -84,7 +84,8 @@ export function Viewer({
 
   // Full-resolution detail of the visible part of a result.
   useEffect(() => {
-    if (result === null || view.zoom < DETAIL_ZOOM) {
+    // A quick preview has no full-resolution detail in the engine.
+    if (result === null || !result.full || view.zoom < DETAIL_ZOOM) {
       return;
     }
     const region = visibleRegion(view, { width: result.width, height: result.height }, viewport);

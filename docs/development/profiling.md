@@ -44,6 +44,10 @@ bytes per pixel that were measured on the reference stack:
 | Each frame decoded ahead                   |             +30 |
 | Each half-size preview (per preview pixel) |              72 |
 
+When the desktop app asks for proxies (small copies of the aligned frames
+for previews of other settings, about 50 megapixels for the whole stack in
+half floats), up to 350 MB of the budget are set aside for them first.
+
 The pipeline decodes as many frames ahead (0, 1 or 2) as fit into the
 budget. With 0, decoding and processing alternate: slower, but the least
 memory. The budget does not change the result, only the speed (a test

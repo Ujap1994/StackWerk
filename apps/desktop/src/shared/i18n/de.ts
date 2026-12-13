@@ -178,6 +178,7 @@ export const de: Translation = {
       compose: 'Zusammensetzen',
     },
     progress: '{{stage}} · {{done}} von {{total}}',
+    preview: 'Vorschau der neuen Einstellung; die volle Auflösung folgt.',
     flagged: 'Bitte ansehen: {{names}}',
     needFrames: 'Mindestens ein Bild einbeziehen.',
   },

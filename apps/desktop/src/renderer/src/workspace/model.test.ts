@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultExportPath,
   fraction,
+  fusionParams,
   includedPaths,
   INITIAL_STATE,
   reduce,
+  sameFusion,
   type Action,
   type Frame,
   type WorkspaceState,
@@ -27,7 +29,15 @@ function run(actions: Action[], state: WorkspaceState = INITIAL_STATE): Workspac
   return actions.reduce(reduce, state);
 }
 
-const RESULT = { width: 10, height: 8, method: 'pyramid' as const, preview: 'data:p', flagged: [] };
+const RESULT = {
+  width: 10,
+  height: 8,
+  method: 'pyramid' as const,
+  preview: 'data:p',
+  flagged: [],
+  fusion: { preset: 'insects' as const, method: 'pyramid' as const },
+  full: true,
+};
 
 describe('workspace model', () => {
   it('imports frames once and keeps their order', () => {
@@ -62,6 +72,12 @@ describe('workspace model', () => {
     });
     expect(progressing.rendering?.stage).toBe('fuse');
     expect(reduce(progressing, { type: 'rendered', result: RESULT }).result).toBe(RESULT);
+    // A new render makes the shown result a preview until it is done.
+    const shown = reduce(progressing, { type: 'rendered', result: RESULT });
+    const again = reduce(shown, { type: 'renderStarted' });
+    expect(again.result).toEqual({ ...RESULT, full: false });
+    const preview = { ...RESULT, preview: 'data:q', full: false };
+    expect(reduce(again, { type: 'previewed', result: preview }).result).toBe(preview);
     const failed = reduce(progressing, { type: 'failed', message: 'boom' });
     expect([failed.rendering, failed.error]).toEqual([null, 'boom']);
     expect(reduce(progressing, { type: 'cancelled' }).rendering).toBeNull();
@@ -90,6 +106,11 @@ describe('workspace model', () => {
   });
 
   it('chooses presets and methods', () => {
+    expect(sameFusion(RESULT.fusion, { preset: 'insects', method: 'pyramid' })).toBe(true);
+    expect(sameFusion(RESULT.fusion, { preset: null, method: 'pyramid' })).toBe(false);
+    expect(sameFusion(RESULT.fusion, { preset: 'insects', method: 'weighted' })).toBe(false);
+    expect(fusionParams({ preset: null, method: 'weighted' })).toEqual({ method: 'weighted' });
+    expect(fusionParams(RESULT.fusion)).toEqual({ method: 'pyramid', preset: 'insects' });
     expect(reduce(INITIAL_STATE, { type: 'preset', preset: 'minerals' }).fusion).toEqual({
       preset: 'minerals',
       method: 'depthmap',
