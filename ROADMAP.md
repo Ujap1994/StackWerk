@@ -1,8 +1,8 @@
 # StackWerk Roadmap
 
-**Status:** M3 done, v0.4.0 released (2026-12-13); the maintainer's judgment
-of the reference results is still open. Next: **M4 – First usable app**
-(target release v0.5.0).
+**Status:** M4 done, v0.5.0 released (2026-12-13); the maintainer's judgments
+(M3 results, M4 reference stack in the app) are still open. Next: **M5 –
+Performance engine** (target release v0.6.0).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -281,8 +281,8 @@ decision D2.
 | **M1**    | Image core, I/O, color and quality lab       | v0.2.1                | ✅ released |
 | **M2**    | Alignment                                    | v0.3.0                | ✅ released |
 | **M3**    | Fusion engines                               | v0.4.0                | ✅ released |
-| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜ next     |
-| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜          |
+| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ✅ released |
+| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜ next     |
 | **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜          |
 | **M7**    | Retouching                                   | v0.8.0                | ⬜          |
 | **M8**    | Workflow and automation                      | v0.9.0                | ⬜          |
@@ -457,7 +457,8 @@ Goal: the maintainer stacks real photos in the installed app.
       tests.
 - [x] Docs: "Getting started" with generated screenshots; first screenshots in
       the README.
-- [ ] ✋ Maintainer stacks the reference stack in the app.
+- [ ] ✋ Maintainer stacks the reference stack in the app (v0.5.0 is ready for
+      it).
 
 ### M5 – Performance engine → v0.6.0
 
@@ -635,3 +636,4 @@ Goal: process many stacks without babysitting.
 | 2026-12-13 | v0.2.0 was not published (Linux arm64 build error, fixed); M1 shipped as v0.2.1.                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-13 | M2 done: frame alignment (order, reference, phase correlation, Fourier–Mellin, ECC with four motion models, chaining with drift control, exposure, lateral chromatic aberration, borders, per-frame report with outlier flags), CLI `align`; accuracy gates green at 960 × 720; quality-lab defocus model corrected; the reference stack aligns without flags in 106 s; v0.3.0 released. Next: M3. |
 | 2026-12-13 | M3 done: focus-measure library (LoG energy chosen by benchmark), Depth Map, Pyramid and Weighted fusion with noise and highlight protection, presets, 16-bit depth map, CLI `stack`; quality baselines per scene and method; reference stack fused with all three methods (judgment by the maintainer pending); v0.4.0 released. Next: M4.                                                         |
+| 2026-12-13 | M4 done: shared pipeline with progress and cancellation, engine jobs, import by dialog and drag and drop, filmstrip, viewer with full-resolution tiles, inspector with presets, export dialog, bilingual error messages and a log file, synthetic demo stack (`stackwerk demo`), end-to-end tests of the complete flow on three systems, stacking guide; v0.5.0 released. Next: M5.                |
