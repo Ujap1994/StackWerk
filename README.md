@@ -21,16 +21,18 @@
 
 ## Status
 
-**Version 0.5 is the first usable app.** Open RAW, TIFF, JPEG, PNG or WebP
+**Version 0.6 makes stacking fast.** Open RAW, TIFF, JPEG, PNG or WebP
 frames (or a whole folder), check them in the filmstrip, render with a preset
 for your subject — Pyramid for fine detail such as hairs, Depth Map for
 continuous surfaces, Weighted for soft subjects — look at the result at full
 resolution and export it as TIFF, PNG, JPEG or DNG. StackWerk aligns the
 frames to a fraction of a pixel (shift, rotation, focus breathing, flicker,
-chromatic aberration) and reports frames worth a second look. The `stackwerk`
-command-line tool can describe, convert, align and stack images. Speed and
-memory use on very large stacks, retouching and batch processing come in the
-next releases. See the
+chromatic aberration) and reports frames worth a second look. A 60-frame
+stack of 33-megapixel RAW files takes about two minutes within a 4 GB memory
+budget, and after a render other methods are previewed within a second. The
+`stackwerk` command-line tool can describe, convert, align and stack images.
+A refined interface, retouching and batch processing come in the next
+releases. See the
 [roadmap](ROADMAP.md) for what is coming and when.
 
 ## What StackWerk will do

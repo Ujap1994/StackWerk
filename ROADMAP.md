@@ -1,8 +1,8 @@
 # StackWerk Roadmap
 
-**Status:** M4 done, v0.5.0 released (2026-12-13); the maintainer's judgments
-(M3 results, M4 reference stack in the app) are still open. Next: **M5 –
-Performance engine** (target release v0.6.0).
+**Status:** M5 done, v0.6.0 released (2026-12-13); the maintainer's judgments
+(M3 results, M4 reference stack in the app) are still open. Next: **M6 – Pro
+UI/UX** (target release v0.7.0).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -179,8 +179,11 @@ large-stack soak test.
 
 ## 6. Performance budgets
 
-Initial targets. They are **measured, not assumed**: M5 records real numbers on
-the reference machine and the CI runners and then fixes the final budgets here.
+The budgets are **measured, not assumed**. M5 recorded real numbers on the
+reference machine and the CI runners and fixed the budgets below. The
+maintainer puts result quality first: up to 4–5 minutes and 5–6 GB for 60
+frames are acceptable when quality needs them, so no budget may be met by
+lowering quality.
 
 **Reference machine:** Apple M3 (8 CPU / 10 GPU cores), 16 GB RAM.
 **Reference stack:** 60 RAW frames, 33 MP (7008 × 4672), full-frame, 105 mm
@@ -213,13 +216,26 @@ A preview of another fusion setting from the proxies of the 60 frames
 setting in full again reuses the alignment and the frame cache: **83 s**
 (Pyramid) instead of 144 s.
 
-| Measure                                                      | Target                                     |
-| ------------------------------------------------------------ | ------------------------------------------ |
-| Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s (optional GPU backend, M10)         |
-| Same, CPU only                                               | ≤ 150 s                                    |
-| Proxy preview after a parameter change                       | ≤ 1 s                                      |
-| Peak RAM, any stack size                                     | ≤ 4 GB by default (configurable budget)    |
-| Scratch disk use                                             | ≤ 2 × input size, cleaned up automatically |
+Measured in M5 on the CI runner (ubuntu-latest, 4 vCPU, AMD EPYC 9V74) with
+the synthetic demo stack (24 frames, 2400 × 1600, 16-bit TIFF), the
+**Performance** job: **36.8 s / 0.61 GB** (Weighted), **37.9 s / 0.84 GB**
+(Pyramid) and **44.3 s / 0.66 GB** (Depth Map); on the reference machine the
+same stack takes 12.2 s, 12.7 s and 15.6 s with 0.44–0.48 GB.
+
+Final budgets for the reference stack on the reference machine:
+
+| Measure                                                      | Budget                                     | Measured (M5)               |
+| ------------------------------------------------------------ | ------------------------------------------ | --------------------------- |
+| Full pipeline (decode, align, fuse, 16-bit TIFF export), CPU | ≤ 150 s                                    | 105 s / 144 s / 149 s       |
+| Same with the optional GPU backend (M10)                     | ≤ 60 s                                     | —                           |
+| Proxy preview after a parameter change                       | ≤ 1 s                                      | 0.49 s / 0.87 s / 0.56 s    |
+| New full render of another setting                           | ≤ 120 s                                    | 83 s (Pyramid)              |
+| Peak RAM, any number of frames                               | ≤ 4 GB by default (configurable budget)    | 3.4 GB / 4.0 GB / 3.8 GB    |
+| Scratch disk use                                             | ≤ 2 × input size, cleaned up automatically | ≤ 2 × input size (app only) |
+
+Times are given for Weighted / Pyramid / Depth Map. The CI performance gate
+fails when a benchmark becomes more than 10 % slower than its baseline for
+the machine type (`benchmarks/baseline.json`).
 
 ### 6.2 User interface
 
@@ -480,9 +496,9 @@ Goal: meet the budgets in §6 with bounded memory on any stack size.
 - [x] CPU path: rayon, SIMD, cache-friendly tiling.
 - [x] Proxy preview ≤ 1 s with progressive refinement to full resolution.
 - [x] Disk cache for decoded and aligned frames (size limit, auto cleanup).
-- [ ] Measure on the reference machine and the CI runners; write the final
+- [x] Measure on the reference machine and the CI runners; write the final
       budgets into §6.
-- [ ] Profiling guide in the developer docs; performance gate in CI.
+- [x] Profiling guide in the developer docs; performance gate in CI.
 
 ### M6 – Pro UI/UX → v0.7.0
 
@@ -643,12 +659,13 @@ Goal: process many stacks without babysitting.
 
 ## 13. Roadmap changelog
 
-| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions.                                                                                                                                                                                                                                                      |
-| 2026-12-12 | M0 done: v0.1.0 released with all 31 assets (CI green on Windows, macOS and Linux, 100 % merged coverage, smoke tests of every package) and installed locally. Next: M1.                                                                                                                                                                                                                           |
-| 2026-12-12 | M1 done: image core, decoders and encoders (TIFF, JPEG, PNG, WebP, RAW/DNG via LibRaw), metadata, color management, quality lab, benchmarks with a 10 % gate, fuzzing (three findings fixed), CLI `info`/`convert`/`benchmark`; reference stack decode measured; v0.2.0 released. Next: M2.                                                                                                        |
-| 2026-12-13 | v0.2.0 was not published (Linux arm64 build error, fixed); M1 shipped as v0.2.1.                                                                                                                                                                                                                                                                                                                   |
-| 2026-12-13 | M2 done: frame alignment (order, reference, phase correlation, Fourier–Mellin, ECC with four motion models, chaining with drift control, exposure, lateral chromatic aberration, borders, per-frame report with outlier flags), CLI `align`; accuracy gates green at 960 × 720; quality-lab defocus model corrected; the reference stack aligns without flags in 106 s; v0.3.0 released. Next: M3. |
-| 2026-12-13 | M3 done: focus-measure library (LoG energy chosen by benchmark), Depth Map, Pyramid and Weighted fusion with noise and highlight protection, presets, 16-bit depth map, CLI `stack`; quality baselines per scene and method; reference stack fused with all three methods (judgment by the maintainer pending); v0.4.0 released. Next: M4.                                                         |
-| 2026-12-13 | M4 done: shared pipeline with progress and cancellation, engine jobs, import by dialog and drag and drop, filmstrip, viewer with full-resolution tiles, inspector with presets, export dialog, bilingual error messages and a log file, synthetic demo stack (`stackwerk demo`), end-to-end tests of the complete flow on three systems, stacking guide; v0.5.0 released. Next: M5.                |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-12 | First version: vision, technology decision, architecture, quality gates, budgets, 31-asset release matrix, milestones M0–M11, open decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 2026-12-12 | M0 done: v0.1.0 released with all 31 assets (CI green on Windows, macOS and Linux, 100 % merged coverage, smoke tests of every package) and installed locally. Next: M1.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 2026-12-12 | M1 done: image core, decoders and encoders (TIFF, JPEG, PNG, WebP, RAW/DNG via LibRaw), metadata, color management, quality lab, benchmarks with a 10 % gate, fuzzing (three findings fixed), CLI `info`/`convert`/`benchmark`; reference stack decode measured; v0.2.0 released. Next: M2.                                                                                                                                                                                                                                                                                                                   |
+| 2026-12-13 | v0.2.0 was not published (Linux arm64 build error, fixed); M1 shipped as v0.2.1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-12-13 | M2 done: frame alignment (order, reference, phase correlation, Fourier–Mellin, ECC with four motion models, chaining with drift control, exposure, lateral chromatic aberration, borders, per-frame report with outlier flags), CLI `align`; accuracy gates green at 960 × 720; quality-lab defocus model corrected; the reference stack aligns without flags in 106 s; v0.3.0 released. Next: M3.                                                                                                                                                                                                            |
+| 2026-12-13 | M3 done: focus-measure library (LoG energy chosen by benchmark), Depth Map, Pyramid and Weighted fusion with noise and highlight protection, presets, 16-bit depth map, CLI `stack`; quality baselines per scene and method; reference stack fused with all three methods (judgment by the maintainer pending); v0.4.0 released. Next: M4.                                                                                                                                                                                                                                                                    |
+| 2026-12-13 | M4 done: shared pipeline with progress and cancellation, engine jobs, import by dialog and drag and drop, filmstrip, viewer with full-resolution tiles, inspector with presets, export dialog, bilingual error messages and a log file, synthetic demo stack (`stackwerk demo`), end-to-end tests of the complete flow on three systems, stacking guide; v0.5.0 released. Next: M5.                                                                                                                                                                                                                           |
+| 2026-12-13 | M5 done: one streaming pass for alignment and fusion with frames decoded ahead, memory budget (CLI `--memory`, app: a quarter of the memory), lean and parallel filters, fusion, resampling, color conversion and TIFF export with unchanged results, proxy previews of other settings within a second, reuse of the alignment and a lossless frame cache for new renders, profiling guide, fusion benchmarks and end-to-end timings in CI, final budgets in §6. The reference stack takes 105–149 s within 4 GB. The GPU backend moves to M10 as optional (quality before speed). v0.6.0 released. Next: M6. |

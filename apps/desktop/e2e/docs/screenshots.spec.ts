@@ -70,6 +70,11 @@ test('stacking workflow with the demo stack', async () => {
     await shoot(page, 'workspace-result');
     await page.getByTestId('export').click();
     await shoot(page, 'export-dialog');
+    await page.getByTestId('export-dialog').getByText('Cancel').click();
+    // Another method: the quick preview while the full resolution renders.
+    await page.getByLabel(/Weighted/).check();
+    await expect(page.getByTestId('preview-note')).toBeVisible();
+    await shoot(page, 'workspace-preview');
   } finally {
     await close();
     removeTemp(folder);

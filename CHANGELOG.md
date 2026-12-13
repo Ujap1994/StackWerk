@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+Faster and leaner stacking with unchanged results: the 60-frame,
+33-megapixel reference stack now takes 1.7 to 2.5 minutes instead of 4 to
+5.3, within a 4 GB memory budget. After a render, other methods and subjects
+are previewed within a second and then rendered in full, reusing the
+alignment.
+
 ### Changed
 
 - Stacking is much faster and needs less memory. Alignment and fusion now
@@ -35,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   all) and fuses them with the new setting (0.5–0.9 s on the 60-frame
   reference stack), then renders the setting at full resolution. A new
   render of the same frames reuses their alignment.
+
+  ![A preview of another method while the full resolution renders](docs/public/screenshots/workspace-preview.png)
+
 - A disk cache of decoded frames in the desktop app: a new render of another
   setting reads the frames from it instead of decoding them again (83 s
   instead of 106 s for the reference stack with the Pyramid method). It is
@@ -293,7 +304,8 @@ released for Windows, macOS and Linux on x64 and arm64.
   every commit and in CI, strict linting (ESLint, Clippy pedantic, Stylelint,
   markdownlint, Prettier, rustfmt, actionlint).
 
-[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Ujap1994/StackWerk/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Ujap1994/StackWerk/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Ujap1994/StackWerk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Ujap1994/StackWerk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Ujap1994/StackWerk/compare/v0.2.1...v0.3.0

@@ -70,6 +70,8 @@ precisely — are listed below the button after rendering.
 
 ### Trying another method
 
+<img class="screenshot" src="/screenshots/workspace-preview.png" alt="A preview of another method while the full resolution renders">
+
 After the first render, choose another subject or method at any time: within
 about a second the viewer shows a **preview** of the new setting, made from
 small copies of the aligned frames, and the inspector says so. StackWerk then
