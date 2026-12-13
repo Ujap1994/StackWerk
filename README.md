@@ -21,15 +21,15 @@
 
 ## Status
 
-**Version 0.3 adds alignment.** The engine reads TIFF, JPEG, PNG, WebP and
-camera RAW files (neutrally, through LibRaw), manages color in a linear
-wide-gamut working space, and now aligns the frames of a stack to a fraction of
-a pixel: frame order, shift, rotation, focus breathing, brightness flicker and
-lateral chromatic aberration, with a report that points at bumped or moving
-frames. The `stackwerk` command-line tool can describe, convert and align
-images. The desktop app installs and starts on every supported system and
-talks to the engine in a crash-isolated process, but it **cannot stack images
-yet**: fusion arrives in the next release. See the
+**Version 0.4 adds fusion.** The engine reads TIFF, JPEG, PNG, WebP and camera
+RAW files (neutrally, through LibRaw), manages color in a linear wide-gamut
+working space, aligns the frames of a stack to a fraction of a pixel (shift,
+rotation, focus breathing, flicker, chromatic aberration) and fuses them into
+one sharp image with three methods: Pyramid for fine detail such as hairs,
+Depth Map for continuous surfaces and Weighted for soft subjects. The
+`stackwerk` command-line tool can describe, convert, align and stack images.
+The desktop app installs and starts on every supported system, but its
+stacking workflow arrives in the next release. See the
 [roadmap](ROADMAP.md) for what is coming and when.
 
 ## What StackWerk will do

@@ -1,7 +1,8 @@
 # StackWerk Roadmap
 
-**Status:** M2 done, v0.3.0 released (2026-12-13). Next: **M3 – Fusion
-engines** (target release v0.4.0).
+**Status:** M3 done, v0.4.0 released (2026-12-13); the maintainer's judgment
+of the reference results is still open. Next: **M4 – First usable app**
+(target release v0.5.0).
 
 This roadmap is a living document. It is updated with every feature, and every
 change is recorded in the [roadmap changelog](#13-roadmap-changelog).
@@ -279,8 +280,8 @@ decision D2.
 | **M0**    | Foundation and delivery pipeline             | v0.1.0                | ✅ released |
 | **M1**    | Image core, I/O, color and quality lab       | v0.2.1                | ✅ released |
 | **M2**    | Alignment                                    | v0.3.0                | ✅ released |
-| **M3**    | Fusion engines                               | v0.4.0                | ⬜ next     |
-| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜          |
+| **M3**    | Fusion engines                               | v0.4.0                | ✅ released |
+| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ⬜ next     |
 | **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜          |
 | **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜          |
 | **M7**    | Retouching                                   | v0.8.0                | ⬜          |
@@ -434,7 +435,8 @@ Goal: three complementary, high-quality methods with defaults that work.
 - [x] Depth map as a by-product (16-bit).
 - [x] Quality gates per method (§6.3); baselines recorded, then only stricter.
 - [x] CLI: `stackwerk stack --method depthmap|pyramid|weighted …`.
-- [ ] ✋ Maintainer judges the three results of the reference stack.
+- [ ] ✋ Maintainer judges the three results of the reference stack (results
+      ready; the maintainer chose to judge them later and continue).
 
 ### M4 – First usable app (MVP UI) → v0.5.0
 
@@ -631,3 +633,4 @@ Goal: process many stacks without babysitting.
 | 2026-12-12 | M1 done: image core, decoders and encoders (TIFF, JPEG, PNG, WebP, RAW/DNG via LibRaw), metadata, color management, quality lab, benchmarks with a 10 % gate, fuzzing (three findings fixed), CLI `info`/`convert`/`benchmark`; reference stack decode measured; v0.2.0 released. Next: M2.                                                                                                        |
 | 2026-12-13 | v0.2.0 was not published (Linux arm64 build error, fixed); M1 shipped as v0.2.1.                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-13 | M2 done: frame alignment (order, reference, phase correlation, Fourier–Mellin, ECC with four motion models, chaining with drift control, exposure, lateral chromatic aberration, borders, per-frame report with outlier flags), CLI `align`; accuracy gates green at 960 × 720; quality-lab defocus model corrected; the reference stack aligns without flags in 106 s; v0.3.0 released. Next: M3. |
+| 2026-12-13 | M3 done: focus-measure library (LoG energy chosen by benchmark), Depth Map, Pyramid and Weighted fusion with noise and highlight protection, presets, 16-bit depth map, CLI `stack`; quality baselines per scene and method; reference stack fused with all three methods (judgment by the maintainer pending); v0.4.0 released. Next: M4.                                                         |
