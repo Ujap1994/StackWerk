@@ -12,6 +12,15 @@ Every change must keep all gates green. Thresholds only ever get stricter.
 | Script and tooling tests                               | `node:test`                    | `scripts/lib/*.test.mjs`, `tools/**/*.test.mjs` |
 | End-to-end tests of the built app                      | Playwright for Electron        | `apps/desktop/e2e`                              |
 
+The alignment is measured against synthetic ground truth from the quality
+lab (accuracy gates, noise and flicker robustness, chromatic aberration) and
+with property tests on random transforms; see the
+[quality lab](quality-lab.md#alignment-accuracy). These crates and the lab
+are compiled with optimization even in test builds, so the realistic stacks
+take seconds, not minutes. The accuracy gates are
+skipped in the instrumented coverage run and run on their own as
+`npm run test:quality` (part of `npm run check` and of CI on every system).
+
 Test images are self-made: small TIFF, PNG, JPEG and WebP files are written
 by the tests themselves (including hand-built tiled TIFFs), and RAW decoding
 is tested with synthetic DNG files (an RGGB mosaic with a known color matrix).

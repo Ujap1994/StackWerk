@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Frame alignment engine (`stackwerk-align`): frame order by recorded focus
+  distance or by the progression of sharpness (with a check that keeps a
+  consistent given order), reference frame (middle, sharpest, first, last),
+  coarse estimate by phase correlation with sub-pixel peaks and rotation and
+  scale from the Fourier–Mellin transform, and sub-pixel refinement by
+  enhanced-correlation-coefficient maximization with translation, similarity
+  (default, covers focus breathing), affine and homography models.
+- Long stacks: every frame is chained to its neighbor and aligned straight to
+  the reference whenever that is reliable, which stops drift; several
+  starting points protect against a misleading coarse estimate.
+- Exposure normalization (flicker): a robust gain per channel, plus an
+  offset only where the data clearly show one.
+- Lateral chromatic aberration: red and blue are fitted to green with a
+  radial model, one robust estimate per stack.
+- Borders: the largest area all frames cover, a coverage mask, and filling
+  of missing borders from the neighboring frame.
+- Per-frame report (method, correlation, residual, shift, rotation, scale,
+  exposure, chromatic aberration) with flags for failed or low-confidence
+  frames, sudden jumps (bumped camera) and local motion (moving subject).
+- Resampling with Catmull–Rom bicubic (default), Lanczos-3 or bilinear
+  kernels.
+- `stackwerk align`: aligns a stack from the command line and writes aligned
+  16-bit or float TIFF files, a JSON report and a coverage mask, with three
+  sequential passes so memory stays at a few frames.
+- The focus distance recorded in EXIF (`SubjectDistance`) is read for the
+  frame order.
+
+### Changed
+
+- Quality lab: defocus now treats every object of a scene as one surface whose
+  depth layers add up with linear weights, and only separate objects occlude
+  each other. Slanted surfaces keep their geometry when blurred; before, the
+  layering shifted them by up to 0.4 px, which no alignment could match.
+
+### Quality
+
+- Alignment accuracy gates (ROADMAP §6.3) on realistic synthetic stacks: at
+  most 0.05 px translation, 0.01° rotation and 0.05 % scale for every frame,
+  also for chained and direct alignment and under strong noise and flicker;
+  property tests on random transforms.
+
 ## [0.2.1] - 2026-12-13
 
 The image core: StackWerk's engine now reads, color-manages and writes every

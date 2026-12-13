@@ -101,6 +101,108 @@ $ stackwerk convert frame-001.ARW frame-001.tif --depth 16 --color-space prophot
 Wrote frame-001.tif (7028 × 4688, Tiff { depth: Uint16, compression: Deflate })
 ```
 
+### `stackwerk align <INPUTS>... [--output <DIR>]`
+
+Aligns the frames of a focus stack and writes them as TIFF files, one per
+frame, named by their position in focus order (`001-<name>.tif`, …). Without
+`--output` only the summary (and the optional report and mask) is made.
+
+The frames are read three times, one after the other, so memory stays at a few
+frames whatever the stack size:
+
+1. **Order.** A quick pass (RAW files at half size) measures where each frame
+   is sharp. Frames are sorted by the recorded focus distance (EXIF
+   `SubjectDistance`) when every frame has one; otherwise the given order is
+   kept unless the sharpness progression clearly contradicts it.
+2. **Alignment.** Starting at the reference frame, every frame is aligned to
+   its neighbor and, when that is reliable, directly to the reference, which
+   stops drift over long stacks. Each frame gets a coarse estimate (phase
+   correlation, plus rotation and scale from the Fourier–Mellin transform) and
+   a sub-pixel refinement (enhanced correlation coefficient, coarse to fine).
+   Exposure differences (flicker) and lateral chromatic aberration are
+   measured as well.
+3. **Resampling.** Every frame is resampled into the reference geometry with
+   exposure and chromatic aberration corrected, then cropped, filled or left
+   as it is at the borders.
+
+| Option                      | Values (default first)                                                               | Effect                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `--output`, `-o`            | directory                                                                            | Where the aligned frames go (created if needed).                                                  |
+| `--model`                   | `similarity`, `translation`, `affine`, `homography`                                  | How frames may move. Similarity (shift, rotation, scale) covers focus breathing.                  |
+| `--reference`               | `middle`, `sharpest`, `first`, `last`                                                | The frame the others are aligned to.                                                              |
+| `--order`                   | `auto`, `given`, `reversed`                                                          | Frame order.                                                                                      |
+| `--manual-order`            | positions, for example `3,1,2`                                                       | Explicit order of the inputs (counting from 1); overrides `--order`.                              |
+| `--strategy`                | `auto`, `chained`, `direct`                                                          | Align to the neighbor, straight to the reference, or choose per frame.                            |
+| `--borders`                 | `crop`, `fill`, `keep`                                                               | Crop to the area every frame covers, fill missing borders from the neighbor, or leave them black. |
+| `--interpolation`           | `bicubic`, `lanczos3`, `bilinear`                                                    | Resampling kernel.                                                                                |
+| `--no-exposure`             | —                                                                                    | Keeps exposure differences.                                                                       |
+| `--no-chromatic-aberration` | —                                                                                    | Keeps lateral chromatic aberration.                                                               |
+| `--depth`                   | `16`, `8`, `32`                                                                      | Bits per sample of the TIFF files; `32` is floating point.                                        |
+| `--compression`             | `deflate`, `lzw`, `none`                                                             | TIFF compression.                                                                                 |
+| `--color-space`             | `srgb`, `display-p3`, `adobe-rgb-compatible`, `prophoto`, `linear-rec2020`, `source` | Output color space.                                                                               |
+| `--strip-personal`          | —                                                                                    | Removes GPS position, serial numbers and owner names.                                             |
+| `--report`                  | file                                                                                 | Writes the alignment report as JSON (see below).                                                  |
+| `--mask`                    | file                                                                                 | Writes a PNG of the area every frame covers (white) and the borders some frame misses (black).    |
+| `--demosaic`, `--half-size` | as for `convert`                                                                     | RAW decoding.                                                                                     |
+
+```console
+$ stackwerk align ~/Pictures/StackWerk\ Demo/*.tif --output aligned --report report.json
+Order: as given · reference: frame-07.tif (7 of 12)
+   1  direct    shift   +0.41   -1.12 px  rotation +0.032°  scale 0.9901  correlation 0.912  frame-01.tif
+   …
+   7  reference shift   +0.00   +0.00 px  rotation +0.000°  scale 1.0000  correlation 1.000  frame-07.tif
+   …
+Common area: 1902 × 1068 at (9, 6)
+Wrote aligned/001-frame-01.tif
+…
+```
+
+The summary and the report list for every frame how it was aligned
+(`reference`, `direct`, `chained`, or `coarse` when the refinement failed), the
+correlation with the frame it was aligned to, the shift at the image center,
+rotation and scale, and flags worth checking:
+
+| Flag             | Meaning                                                            |
+| ---------------- | ------------------------------------------------------------------ |
+| `failed`         | Only the coarse estimate is available.                             |
+| `low-confidence` | Little agreement with the frame it was aligned to.                 |
+| `jump`           | A sudden change of position: was the camera bumped?                |
+| `local-motion`   | Part of the picture changed between neighbors: did something move? |
+
+The JSON report has the same facts plus the full transform matrix, the
+exposure gain and offset per channel, the chromatic aberration coefficients and
+the common area:
+
+```json
+{
+  "width": 1920,
+  "height": 1080,
+  "order": { "source": "as given", "reversed": false },
+  "reference": "frame-07.tif",
+  "crop": { "x": 9, "y": 6, "width": 1902, "height": 1068 },
+  "frames": [
+    {
+      "position": 1,
+      "file": "frame-01.tif",
+      "method": "direct",
+      "correlation": 0.912,
+      "residual": 0.42,
+      "shift": [0.41, -1.12],
+      "rotation": 0.032,
+      "scale": 0.9901,
+      "matrix": [
+        [0.99, -0.0006, 9.9],
+        [0.0006, 0.99, 4.3],
+        [0, 0, 1]
+      ],
+      "exposure": [{ "gain": 1.012, "offset": 0 }],
+      "chromaticAberration": { "red": { "a": 0.0005, "b": 0 }, "blue": { "a": -0.0005, "b": 0 } },
+      "flags": []
+    }
+  ]
+}
+```
+
 ### `stackwerk benchmark decode <PATHS>...`
 
 Decodes every image in the given folders or files and reports the time and

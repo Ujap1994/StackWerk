@@ -16,6 +16,7 @@ StackWerk runs as three kinds of processes plus the Rust engine.
                                         │ Node-API (stackwerk-node)
 ┌───────────────────────────────────────▼───────────────────────────────┐
 │ stackwerk-core: JSON request API (engine.info, engine.ping, …)        │
+│ stackwerk-io / -color / -align: decoding, color, alignment            │
 │ stackwerk-cli:  the same engine on the command line                   │
 └───────────────────────────────────────────────────────────────────────┘
 ```

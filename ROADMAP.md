@@ -191,6 +191,10 @@ Measured in M1 on the reference machine (release build, one frame after the
 other, no parallel decoding yet): decoding the 60 RAW frames of the reference
 stack takes **54.8 s** with AHD demosaicing (0.91 s per frame, peak 765 MB)
 and **8.0 s** in half-size mode (0.13 s per frame, peak 341 MB).
+Measured in M2: aligning the reference stack with `stackwerk align` (report
+only, including its two decoding passes) takes **106 s** with a peak of
+2.4 GB; the alignment itself takes about 0.7 s per frame, and all 60 frames
+align directly to the reference without flags.
 
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
@@ -216,7 +220,12 @@ and **8.0 s** in half-size mode (0.13 s per frame, peak 341 MB).
 | SSIM of the fused result vs. all-in-focus ground truth | ≥ 0.98 (texture scenes)                |
 | Mean color error ΔE2000                                | ≤ 1.0                                  |
 | Halo metric at depth discontinuities                   | baseline set in M3, then only stricter |
-| Alignment error: translation / rotation / scale        | ≤ 0.05 px / ≤ 0.01° / ≤ 0.05 %         |
+| Alignment error: translation / rotation / scale¹       | ≤ 0.05 px / ≤ 0.01° / ≤ 0.05 %         |
+
+¹ Measured per frame on 12-frame synthetic stacks of 960 × 720 pixels with
+defocus, breathing, flicker, noise and chromatic aberration. The error of
+strongly defocused frames is limited by the detail they carry and falls with
+the image size (see `docs/development/quality-lab.md`).
 
 ## 7. Releases and packaging (31 assets)
 
@@ -368,26 +377,26 @@ decode time of the reference stack measured.
 Goal: frames line up to a fraction of a pixel, including focus breathing,
 without drift over long stacks.
 
-- [ ] Frame order: by EXIF focus distance when present, else by the
+- [x] Frame order: by EXIF focus distance when present, else by the
       progression of sharpness; detect reversed stacks; manual override.
-- [ ] Reference frame: middle (default), sharpest, first or last.
-- [ ] Coarse estimate: phase correlation, log-polar transform for rotation and
+- [x] Reference frame: middle (default), sharpest, first or last.
+- [x] Coarse estimate: phase correlation, log-polar transform for rotation and
       scale.
-- [ ] Refinement: coarse-to-fine ECC maximization with motion models
+- [x] Refinement: coarse-to-fine ECC maximization with motion models
       translation, similarity (default; covers focus breathing), affine and
       homography; robust to brightness differences.
-- [ ] Long stacks: neighbor-to-neighbor chaining vs. direct-to-reference with
+- [x] Long stacks: neighbor-to-neighbor chaining vs. direct-to-reference with
       drift control, chosen automatically.
-- [ ] Exposure normalization (flicker): robust gain and offset per channel.
-- [ ] Lateral chromatic aberration: align red and blue to green with a radial
+- [x] Exposure normalization (flicker): robust gain and offset per channel.
+- [x] Lateral chromatic aberration: align red and blue to green with a radial
       model.
-- [ ] Borders: auto-crop to the common area or fill from the nearest valid
+- [x] Borders: auto-crop to the common area or fill from the nearest valid
       frame; visible mask of invalid areas.
-- [ ] Per-frame report (residual, confidence) and outlier detection (moved
+- [x] Per-frame report (residual, confidence) and outlier detection (moved
       subject, bumped camera).
-- [ ] Tests: accuracy gates from §6.3; noise and flicker robustness; property
+- [x] Tests: accuracy gates from §6.3; noise and flicker robustness; property
       tests.
-- [ ] CLI: `stackwerk align`.
+- [x] CLI: `stackwerk align`.
 
 Exit criteria: accuracy gates green; the reference stack aligns without visible
 drift.

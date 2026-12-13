@@ -21,13 +21,15 @@
 
 ## Status
 
-**Version 0.2 adds the image core.** The engine reads TIFF, JPEG, PNG, WebP
-and camera RAW files (neutrally, through LibRaw), manages color in a linear
-wide-gamut working space and writes 16-bit or float TIFF, PNG, JPEG and linear
-DNG with metadata. The `stackwerk` command-line tool can already describe and
-convert images. The desktop app installs and starts on every supported system
-and talks to the engine in a crash-isolated process, but it **cannot stack
-images yet**: alignment and fusion arrive in the next releases. See the
+**Version 0.3 adds alignment.** The engine reads TIFF, JPEG, PNG, WebP and
+camera RAW files (neutrally, through LibRaw), manages color in a linear
+wide-gamut working space, and now aligns the frames of a stack to a fraction of
+a pixel: frame order, shift, rotation, focus breathing, brightness flicker and
+lateral chromatic aberration, with a report that points at bumped or moving
+frames. The `stackwerk` command-line tool can describe, convert and align
+images. The desktop app installs and starts on every supported system and
+talks to the engine in a crash-isolated process, but it **cannot stack images
+yet**: fusion arrives in the next release. See the
 [roadmap](ROADMAP.md) for what is coming and when.
 
 ## What StackWerk will do

@@ -25,8 +25,13 @@ applies, in this order:
 
 1. **Defocus.** The thin-lens model makes the blur circle grow linearly with
    the distance between a point's depth and the focus plane; the blur is a
-   Gaussian proportional to that circle. Depth layers are blurred separately
-   and composited from far to near, so a blurred foreground spills over the
+   Gaussian proportional to that circle. Every object of the scene (the
+   background, each hair, each sphere) is cut into depth layers; a pixel
+   belongs to the two layers around its depth with linear weights, so the
+   blur changes smoothly with depth. The layers of one object add up without
+   hiding each other — a continuous surface such as a slanted plane does not
+   occlude itself, and its blurred image keeps its geometry. Separate objects
+   are composited from far to near, so a blurred foreground spills over the
    background exactly where real lenses produce halos.
 2. **Geometry.** Focus breathing (magnification changes with focus),
    sub-pixel shift and a small rotation, as a similarity transform about the
@@ -52,3 +57,23 @@ change, which isolates the fusion quality from the alignment quality.
 
 The initial targets are in ROADMAP §6.3; once a method has a measured
 baseline, its thresholds can only become stricter.
+
+## Alignment accuracy
+
+`crates/stackwerk-align/tests/accuracy.rs` aligns realistic synthetic stacks
+(12 frames with defocus, breathing, shift, rotation, flicker, noise and
+chromatic aberration) and compares every frame with its true transform:
+translation at the image center, rotation and scale must stay within
+0.05 px, 0.01° and 0.05 % (ROADMAP §6.3). Further tests cover each strategy
+(chained, direct), strong noise and flicker (the exposure gain must be right
+within 1 %) and lateral chromatic aberration.
+
+The error of strongly defocused frames is limited by the detail they still
+carry, not by a bias of the method: on the same stacks it falls from about
+0.09–0.15 px at 256 × 192 pixels to 0.02–0.03 px at 960 × 720. The gates are
+therefore measured at 960 × 720 — still about 50 times fewer pixels than a
+frame of the reference camera. Without defocus the error is below 0.005 px.
+
+Property tests (`tests/properties.rs`) recover random similarity transforms
+from a fixed seed and check the transform algebra (composition, inverse,
+rescaling) for hundreds of random transforms.
