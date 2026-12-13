@@ -53,6 +53,9 @@ pub struct GroundTruth {
     pub sharp: Image,
     /// Depth per pixel, 0 (near) to 1 (far).
     pub depth: Vec<f32>,
+    /// Object per pixel (0 = background). A continuous surface never hides
+    /// parts of itself when defocused; only separate objects occlude.
+    pub objects: Vec<u16>,
 }
 
 /// Smooth value noise in about 0..1 (bilinear interpolation of hashed lattice values).
@@ -90,6 +93,7 @@ struct Canvas {
     height: usize,
     rgb: [Vec<f32>; 3],
     depth: Vec<f32>,
+    objects: Vec<u16>,
 }
 
 impl Canvas {
@@ -100,14 +104,16 @@ impl Canvas {
             height,
             rgb: [vec![0.0; size], vec![0.0; size], vec![0.0; size]],
             depth: vec![1.0; size],
+            objects: vec![0; size],
         }
     }
 
-    fn set(&mut self, i: usize, color: [f32; 3], depth: f32) {
+    fn set(&mut self, i: usize, color: [f32; 3], depth: f32, object: u16) {
         for (plane, value) in self.rgb.iter_mut().zip(color) {
             plane[i] = value;
         }
         self.depth[i] = depth;
+        self.objects[i] = object;
     }
 
     fn finish(self) -> GroundTruth {
@@ -115,6 +121,7 @@ impl Canvas {
         GroundTruth {
             sharp: Image::from_planes(self.width, self.height, vec![r, g, b]).expect("valid size"),
             depth: self.depth,
+            objects: self.objects,
         }
     }
 }
@@ -129,13 +136,13 @@ fn background(canvas: &mut Canvas, depth: impl Fn(f32, f32) -> f32, scale: f32, 
             0.05 + 0.6 * texture(x, y, scale, seed + 11),
             0.05 + 0.5 * texture(x, y, scale, seed + 23),
         ];
-        canvas.set(i, color, depth(x / w as f32, y / h as f32));
+        canvas.set(i, color, depth(x / w as f32, y / h as f32), 0);
     }
 }
 
 fn render_hairs(canvas: &mut Canvas, rng: &mut Rng) {
     let (w, h) = (canvas.width as f64, canvas.height as f64);
-    for _ in 0..12 {
+    for hair in 1..=12 {
         // A line through a random point with a random direction.
         let (px, py) = (rng.range(0.0, w), rng.range(0.0, h));
         let angle = rng.range(0.0, std::f64::consts::PI);
@@ -152,7 +159,7 @@ fn render_hairs(canvas: &mut Canvas, rng: &mut Rng) {
             let (x, y) = ((i % canvas.width) as f64, (i / canvas.width) as f64);
             let distance = ((x - px) * dy - (y - py) * dx).abs();
             if distance <= half_width && depth < canvas.depth[i] {
-                canvas.set(i, color, depth);
+                canvas.set(i, color, depth, hair);
             }
         }
     }
@@ -162,7 +169,7 @@ fn render_hairs(canvas: &mut Canvas, rng: &mut Rng) {
 fn render_specular(canvas: &mut Canvas, rng: &mut Rng) {
     let (w, h) = (canvas.width as f64, canvas.height as f64);
     let radius_limit = w.min(h) / 4.0;
-    for _ in 0..4 {
+    for sphere in 1..=4 {
         let (cx, cy) = (rng.range(0.0, w), rng.range(0.0, h));
         let radius = rng.range(radius_limit / 2.0, radius_limit);
         let base = [
@@ -186,7 +193,7 @@ fn render_specular(canvas: &mut Canvas, rng: &mut Rng) {
                     / 0.01)
                     .exp() as f32;
                 let color = base.map(|c| c * (0.3 + 0.7 * height) + 4.0 * highlight);
-                canvas.set(i, color, depth);
+                canvas.set(i, color, depth, sphere);
             }
         }
     }
@@ -200,9 +207,9 @@ fn render_edges(canvas: &mut Canvas) {
         if inside {
             let cell = (x / 6 + y / 6) % 2 == 0;
             let value = if cell { 0.02 } else { 0.95 };
-            canvas.set(i, [value; 3], 0.1);
+            canvas.set(i, [value; 3], 0.1, 1);
         } else {
-            canvas.set(i, [0.9, 0.88, 0.85], 0.95);
+            canvas.set(i, [0.9, 0.88, 0.85], 0.95, 0);
         }
     }
 }
@@ -238,7 +245,7 @@ pub fn render(kind: SceneKind, width: usize, height: usize, seed: u64) -> Ground
                 );
                 let r2 = (x - 0.5).powi(2) + (y - 0.5).powi(2);
                 let color = [0.2 + 0.6 * x, 0.15 + 0.5 * y, 0.6 - 0.4 * x * y];
-                canvas.set(i, color, (0.2 + 1.2 * r2).min(1.0));
+                canvas.set(i, color, (0.2 + 1.2 * r2).min(1.0), 0);
             }
         }
         SceneKind::Edges => render_edges(&mut canvas),

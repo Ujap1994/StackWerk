@@ -8,6 +8,7 @@
 //! depth layers separately and compositing them from far to near, so blurred
 //! foreground spills over the background as it does in a real lens.
 
+use rayon::prelude::*;
 use stackwerk_core::Image;
 
 use crate::filter::gaussian_blur;
@@ -96,6 +97,15 @@ pub struct SyntheticStack {
 
 /// The scene as seen with the focus plane at `focus`: layered defocus blur.
 ///
+/// Each object is cut into depth layers that are blurred by their distance
+/// from the focus plane; a pixel belongs to the two layers around its depth
+/// with linear weights, so the blur changes smoothly with depth. The layers
+/// of one object add up without hiding each other: a continuous surface, such
+/// as a slanted plane, does not occlude itself, so its blurred image keeps
+/// its geometry. Separate objects are
+/// composited far to near, and a blurred foreground spills over what lies
+/// behind it.
+///
 /// # Panics
 ///
 /// Never for a valid ground truth (the depth map matches the image).
@@ -103,37 +113,80 @@ pub struct SyntheticStack {
 pub fn defocus(truth: &GroundTruth, focus: f32, max_blur: f32, layers: usize) -> Image {
     let (w, h) = (truth.sharp.width(), truth.sharp.height());
     let layers = layers.max(1);
-    let layer_of = |depth: f32| ((depth * layers as f32) as usize).min(layers - 1);
+    // Weight of `layer` for a pixel at `depth` (layer centers at (l + ½) / n).
+    let weight = |depth: f32, layer: usize| {
+        let position = (depth * layers as f32 - 0.5).clamp(0.0, (layers - 1) as f32);
+        (1.0 - (position - layer as f32).abs()).max(0.0)
+    };
+    // Objects from far to near by their mean depth.
+    let mut objects: Vec<(u16, f32)> = Vec::new();
+    let mut ids: Vec<u16> = truth.objects.clone();
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        let (sum, count) = truth
+            .objects
+            .iter()
+            .zip(&truth.depth)
+            .filter(|(o, _)| **o == id)
+            .fold((0.0, 0.0), |(s, n), (_, d)| (s + d, n + 1.0));
+        objects.push((id, sum / count));
+    }
+    objects.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut color = vec![vec![0.0f32; w * h]; 3];
     let mut coverage = vec![0.0f32; w * h];
-    // Far to near: nearer layers are composited over farther ones.
-    for layer in (0..layers).rev() {
-        let alpha: Vec<f32> = truth
-            .depth
-            .iter()
-            .map(|&d| f32::from(u8::from(layer_of(d) == layer)))
-            .collect();
-        if alpha.iter().all(|&a| a == 0.0) {
-            continue;
-        }
-        let depth = (layer as f32 + 0.5) / layers as f32;
-        let sigma = max_blur * (depth - focus).abs();
-        let blurred_alpha = gaussian_blur(&alpha, w, h, sigma, None);
-        for (channel, accumulated) in color.iter_mut().enumerate() {
-            let premultiplied: Vec<f32> = truth
-                .sharp
-                .plane(channel)
+    for (id, _) in objects {
+        let mut object_color = vec![vec![0.0f32; w * h]; 3];
+        let mut object_alpha = vec![0.0f32; w * h];
+        for layer in 0..layers {
+            let alpha: Vec<f32> = truth
+                .depth
                 .iter()
-                .zip(&alpha)
-                .map(|(c, a)| c * a)
+                .zip(&truth.objects)
+                .map(|(&d, &o)| if o == id { weight(d, layer) } else { 0.0 })
                 .collect();
-            let blurred = gaussian_blur(&premultiplied, w, h, sigma, None);
-            for i in 0..w * h {
-                accumulated[i] = blurred[i] + (1.0 - blurred_alpha[i]) * accumulated[i];
+            if alpha.iter().all(|&a| a == 0.0) {
+                continue;
+            }
+            let depth = (layer as f32 + 0.5) / layers as f32;
+            let sigma = max_blur * (depth - focus).abs();
+            // The layer's coverage and premultiplied colors, blurred in parallel.
+            let mut planes = vec![alpha.clone()];
+            for channel in 0..3 {
+                planes.push(
+                    truth
+                        .sharp
+                        .plane(channel)
+                        .iter()
+                        .zip(&alpha)
+                        .map(|(c, a)| c * a)
+                        .collect(),
+                );
+            }
+            let blurred: Vec<Vec<f32>> = planes
+                .par_iter()
+                .map(|p| gaussian_blur(p, w, h, sigma, None))
+                .collect();
+            for (sum, value) in object_alpha.iter_mut().zip(&blurred[0]) {
+                *sum += value;
+            }
+            for (sum, plane) in object_color.iter_mut().zip(&blurred[1..]) {
+                for (s, value) in sum.iter_mut().zip(plane) {
+                    *s += value;
+                }
             }
         }
-        for i in 0..w * h {
-            coverage[i] = blurred_alpha[i] + (1.0 - blurred_alpha[i]) * coverage[i];
+        // Composite the object over everything farther away. Within the
+        // object every point spreads its light with its own centered kernel
+        // (no normalization), so blurred structures stay where they are.
+        for (accumulated, own) in color.iter_mut().zip(&object_color) {
+            for i in 0..w * h {
+                accumulated[i] = own[i] + (1.0 - object_alpha[i].min(1.0)) * accumulated[i];
+            }
+        }
+        for (cover, &alpha) in coverage.iter_mut().zip(&object_alpha) {
+            let alpha = alpha.min(1.0);
+            *cover = alpha + (1.0 - alpha) * *cover;
         }
     }
     // Normalize where blurred layers leave gaps.
@@ -265,6 +318,49 @@ mod tests {
     }
 
     #[test]
+    fn continuous_surfaces_keep_their_geometry() {
+        // A bright line on a slanted plane: its blur must stay centered. The
+        // model is linear, so the line's own contribution is the difference
+        // of the scene with and without it.
+        let (w, h) = (96, 8);
+        let scene = |line: bool| GroundTruth {
+            sharp: Image::from_planes(
+                w,
+                h,
+                vec![
+                    (0..w * h)
+                        .map(|i| if line && i % w == 48 { 1.0 } else { 0.2 })
+                        .collect();
+                    3
+                ],
+            )
+            .unwrap(),
+            depth: (0..w * h)
+                .map(|i| 0.15 + 0.7 * (i % w) as f32 / w as f32)
+                .collect(),
+            objects: vec![0; w * h],
+        };
+        let with = defocus(&scene(true), 0.0, 8.0, 24);
+        let without = defocus(&scene(false), 0.0, 8.0, 24);
+        let row = 4 * w..5 * w;
+        let (moment, mass) = with.plane(1)[row.clone()]
+            .iter()
+            .zip(&without.plane(1)[row])
+            .enumerate()
+            .fold((0.0, 0.0), |(m, s), (x, (a, b))| {
+                (m + x as f32 * (a - b), s + (a - b))
+            });
+        let center = moment / mass;
+        assert!((center - 48.0).abs() < 0.02, "{center}");
+        // A plain slanted surface stays plain.
+        let ripple = without.plane(1)[4 * w + 10..5 * w - 10]
+            .iter()
+            .map(|v| (v - 0.2).abs())
+            .fold(0.0, f32::max);
+        assert!(ripple < 0.002, "{ripple}");
+    }
+
+    #[test]
     fn occluding_foreground_spills_over_the_background() {
         let truth = render(SceneKind::Edges, 48, 48, 0);
         let focused_far = defocus(&truth, 0.95, 10.0, 12);
@@ -295,6 +391,7 @@ mod tests {
         let flat = GroundTruth {
             sharp: Image::from_planes(64, 64, vec![vec![0.25; 4096]; 3]).unwrap(),
             depth: vec![0.5; 4096],
+            objects: vec![0; 4096],
         };
         let noisy = generate(
             &flat,
