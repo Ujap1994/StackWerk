@@ -137,6 +137,10 @@ jobs:
         run: npm run build:native
       - name: Rust tests with coverage
         run: npm run coverage:rust
+      # The accuracy gates process realistic synthetic stacks; instrumented
+      # they would take far too long, so they run in an optimized build.
+      - name: Image-quality gates (alignment accuracy)
+        run: npm run test:quality
       - name: Script tests with coverage
         run: npm run coverage:scripts
       - name: Unit and integration tests with coverage

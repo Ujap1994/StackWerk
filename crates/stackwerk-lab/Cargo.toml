@@ -10,11 +10,13 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+rayon.workspace = true
 stackwerk-core.workspace = true
 stackwerk-color.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+stackwerk-align.workspace = true
 stackwerk-io.workspace = true
 
 [[bench]]

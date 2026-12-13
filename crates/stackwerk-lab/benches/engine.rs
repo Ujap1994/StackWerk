@@ -8,13 +8,18 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use stackwerk_align::{
+    EccOptions, FrameAlignment, Interpolation, Plane, Transform, phase_correlation, refine,
+    warp_frame,
+};
 use stackwerk_color::{SourceProfile, to_working};
 use stackwerk_core::Image;
 use stackwerk_io::{
     OutputFormat, OutputMetadata, SampleDepth, Subsampling, TiffCompression, decode, encode,
 };
 use stackwerk_lab::filter::gaussian_blur;
-use stackwerk_lab::{SceneKind, StackConfig, defocus, render, ssim};
+use stackwerk_lab::warp::warp;
+use stackwerk_lab::{SceneKind, Similarity, StackConfig, defocus, render, ssim};
 
 fn scene(width: usize, height: usize) -> Image {
     render(SceneKind::Hairs, width, height, 1).sharp
@@ -105,6 +110,41 @@ fn benches(c: &mut Criterion) {
     let other = render(SceneKind::Hairs, 1024, 1024, 2).sharp;
     c.bench_function("lab/ssim-1mp", |b| {
         b.iter(|| ssim(black_box(&small), black_box(&other)));
+    });
+
+    align_benches(c, &image, &small);
+}
+
+/// The hot paths of frame alignment.
+fn align_benches(c: &mut Criterion, image: &Image, small: &Image) {
+    let moved = Similarity {
+        dx: 1.3,
+        dy: -0.7,
+        rotation_degrees: 0.1,
+        scale: 1.002,
+    };
+    let reference = Plane::luminance(small);
+    let frame = Plane::luminance(&warp(small, &moved, &[]));
+    let (patch, shifted) = (reference.shrink(2), frame.shrink(2));
+    c.bench_function("align/phase-correlation-512", |b| {
+        b.iter(|| phase_correlation(black_box(&patch), black_box(&shifted)));
+    });
+    c.bench_function("align/ecc-similarity-1mp", |b| {
+        b.iter(|| {
+            refine(
+                black_box(&reference),
+                black_box(&frame),
+                Transform::IDENTITY,
+                &EccOptions::default(),
+            )
+        });
+    });
+    let alignment = FrameAlignment {
+        transform: Transform::similarity(0.1, 1.002, (959.5, 539.5), (1.3, -0.7)),
+        ..FrameAlignment::reference(0, 3)
+    };
+    c.bench_function("align/warp-bicubic-2mp", |b| {
+        b.iter(|| warp_frame(black_box(image), &alignment, Interpolation::Bicubic));
     });
 }
 

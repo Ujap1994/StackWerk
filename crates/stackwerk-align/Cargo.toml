@@ -1,0 +1,22 @@
+[package]
+name = "stackwerk-align"
+description = "Frame alignment of the StackWerk engine: phase correlation, Fourier-Mellin and ECC"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+stackwerk-core.workspace = true
+rustfft.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+stackwerk-lab.workspace = true
+
+[lints]
+workspace = true
