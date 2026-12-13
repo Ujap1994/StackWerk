@@ -660,3 +660,24 @@ fn stack_errors() {
     assert_eq!(code, EXIT_USAGE, "{err}");
     assert!(err.contains("DNG output needs a color image"), "{err}");
 }
+
+#[test]
+fn writes_the_demo_stack() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("demo");
+    let target_str = target.to_str().unwrap();
+    let (code, out, err) = stackwerk(&[
+        "demo", target_str, "--frames", "3", "--width", "96", "--height", "64",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Wrote 3 frames"), "{out}");
+    assert_eq!(
+        read(&target.join("StackWerk Demo 03.tif"))
+            .unwrap()
+            .image
+            .height(),
+        64
+    );
+    let (code, _, _) = stackwerk(&["demo", target_str, "--frames", "1"]);
+    assert_eq!(code, EXIT_USAGE);
+}

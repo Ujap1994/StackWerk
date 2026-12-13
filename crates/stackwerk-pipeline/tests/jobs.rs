@@ -181,3 +181,48 @@ fn errors_and_cancellation() {
     // A forgotten job is done with no events.
     assert_eq!(jobs.poll(id), r#"{"done":true,"events":[]}"#);
 }
+
+#[test]
+fn demo_stacks() {
+    let jobs = Jobs::new();
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("demo");
+    let done = outcome(
+        &jobs,
+        &json!({ "method": "demo.create", "params": { "directory": target, "frames": 3, "width": 96, "height": 64 } }),
+    );
+    let paths = done["result"]["paths"].as_array().unwrap();
+    assert_eq!(paths.len(), 3);
+    assert!(
+        paths[0]
+            .as_str()
+            .unwrap()
+            .ends_with("StackWerk Demo 01.tif")
+    );
+    assert_eq!(
+        read(Path::new(paths[2].as_str().unwrap()))
+            .unwrap()
+            .image
+            .width(),
+        96
+    );
+    let small = outcome(
+        &jobs,
+        &json!({ "method": "demo.create", "params": { "directory": target, "frames": 1 } }),
+    );
+    assert_eq!(small["error"]["code"], "invalidRequest");
+    let tiny = outcome(
+        &jobs,
+        &json!({ "method": "demo.create", "params": { "directory": target, "frames": 2, "width": 32 } }),
+    );
+    assert_eq!(tiny["error"]["code"], "invalidRequest");
+    let missing = outcome(&jobs, &json!({ "method": "demo.create", "params": {} }));
+    assert_eq!(missing["error"]["code"], "invalidRequest");
+    let file = dir.path().join("file");
+    std::fs::write(&file, "x").unwrap();
+    let blocked = outcome(
+        &jobs,
+        &json!({ "method": "demo.create", "params": { "directory": file.join("sub"), "frames": 2, "width": 64, "height": 64 } }),
+    );
+    assert_eq!(blocked["error"]["code"], "failed");
+}

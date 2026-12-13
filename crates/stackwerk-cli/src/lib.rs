@@ -107,6 +107,8 @@ enum Command {
     Align(Box<commands::align::AlignArgs>),
     /// Align and fuse a focus stack into one sharp image.
     Stack(Box<commands::stack::StackArgs>),
+    /// Write the synthetic demo stack (no photographs) to try StackWerk.
+    Demo(commands::demo::DemoArgs),
     /// Measure performance on your own files.
     Benchmark {
         #[command(subcommand)]
@@ -149,6 +151,7 @@ fn execute(cli: &Cli, out: &mut dyn Write) -> Result<(), CliError> {
         Command::Convert(args) => commands::convert::run(args, out),
         Command::Align(args) => commands::align::run(args, out),
         Command::Stack(args) => commands::stack::run(args, out),
+        Command::Demo(args) => commands::demo::run(args, out),
         Command::Benchmark { what } => commands::benchmark::run(what, out),
     }
 }

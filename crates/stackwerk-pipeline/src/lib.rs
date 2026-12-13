@@ -6,6 +6,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod demo;
 pub mod export;
 pub mod import;
 pub mod jobs;
@@ -13,6 +14,7 @@ pub mod load;
 pub mod observer;
 pub mod stack;
 
+pub use demo::write_demo_stack;
 pub use export::{ExportRequest, export, export_depth, preview};
 pub use import::{FrameInfo, expand, import, is_supported};
 pub use jobs::{Jobs, base64};

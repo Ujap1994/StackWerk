@@ -3,7 +3,8 @@
 //! cancel it. Requests and events are JSON, so the Node.js addon only passes
 //! strings through.
 //!
-//! Methods: `stack.import`, `stack.render`, `stack.export` and `result.tile`.
+//! Methods: `stack.import`, `stack.render`, `stack.export`, `result.tile`
+//! and `demo.create`.
 //! The last rendered result is kept for export and for the viewer.
 
 use std::collections::HashMap;
@@ -18,6 +19,7 @@ use stackwerk_fuse::{Method, Preset, Settings};
 use stackwerk_io::{DecodeOptions, OutputFormat, SampleDepth, Subsampling, TiffCompression};
 
 use crate::PipelineError;
+use crate::demo::write_demo_stack;
 use crate::export::{ExportRequest, export, export_depth, preview};
 use crate::import::import;
 use crate::observer::{Observer, Stage};
@@ -197,6 +199,7 @@ fn run(
         "stack.render" => render(params, job, current),
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
+        "demo.create" => demo(params),
         other => Err(Failure {
             code: "methodNotFound",
             message: format!("unknown method {other:?}"),
@@ -417,6 +420,26 @@ fn export_result(params: &Value, current: &Mutex<Option<StackResult>>) -> Result
     Ok(
         json!({ "path": request.path.to_string_lossy(), "depthMap": depth_path.filter(|_| result.depth.is_some()).map(|p| p.to_string_lossy().into_owned()) }),
     )
+}
+
+fn demo(params: &Value) -> Result<Value, Failure> {
+    let directory = params["directory"]
+        .as_str()
+        .ok_or_else(|| Failure::invalid("directory must be a string"))?;
+    let count = |key: &str, default: u64| {
+        usize::try_from(params[key].as_u64().unwrap_or(default).min(4096)).unwrap_or(0)
+    };
+    let paths = write_demo_stack(
+        Path::new(directory),
+        count("frames", 8),
+        count("width", 960),
+        count("height", 640),
+    )?;
+    let list: Vec<String> = paths
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    Ok(json!({ "paths": list }))
 }
 
 fn tile(params: &Value, current: &Mutex<Option<StackResult>>) -> Result<Value, Failure> {
