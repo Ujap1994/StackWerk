@@ -4,6 +4,7 @@ pub(crate) mod align;
 pub(crate) mod benchmark;
 pub(crate) mod convert;
 pub(crate) mod info;
+pub(crate) mod stack;
 
 use std::path::Path;
 

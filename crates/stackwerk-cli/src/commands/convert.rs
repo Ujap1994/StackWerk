@@ -93,7 +93,7 @@ pub(crate) struct ConvertArgs {
 }
 
 /// The output format from the option or the file extension.
-fn format_for(path: &Path, explicit: Option<FormatArg>) -> Result<FormatArg, CliError> {
+pub(crate) fn format_for(path: &Path, explicit: Option<FormatArg>) -> Result<FormatArg, CliError> {
     if let Some(format) = explicit {
         return Ok(format);
     }
@@ -125,6 +125,32 @@ pub(crate) fn profile_for(color: ColorArg, icc: Option<&Vec<u8>>) -> OutputProfi
         ColorArg::Source => icc
             .cloned()
             .map_or(OutputProfile::Space(ColorSpace::Srgb), OutputProfile::Icc),
+    }
+}
+
+/// The encoder settings for an output format and its options.
+pub(crate) fn output_format(
+    format: FormatArg,
+    bits: DepthArg,
+    tiff: CompressionArg,
+    quality: u8,
+    subsampling: SubsamplingArg,
+) -> OutputFormat {
+    match format {
+        FormatArg::Tiff => OutputFormat::Tiff {
+            depth: depth(bits),
+            compression: compression(tiff),
+        },
+        FormatArg::Png => OutputFormat::Png { depth: depth(bits) },
+        FormatArg::Jpeg => OutputFormat::Jpeg {
+            quality,
+            subsampling: match subsampling {
+                SubsamplingArg::Full => Subsampling::Full,
+                SubsamplingArg::Half => Subsampling::Half,
+                SubsamplingArg::Quarter => Subsampling::Quarter,
+            },
+        },
+        FormatArg::Dng => OutputFormat::Dng { depth: depth(bits) },
     }
 }
 
@@ -167,26 +193,13 @@ pub(crate) fn run(args: &ConvertArgs, out: &mut dyn Write) -> Result<(), CliErro
         strip_personal: args.strip_personal,
     };
     let metadata = output_metadata(Some(&info), &processing, Some(icc), policy);
-    let output_format = match format {
-        FormatArg::Tiff => OutputFormat::Tiff {
-            depth: depth(args.depth),
-            compression: compression(args.compression),
-        },
-        FormatArg::Png => OutputFormat::Png {
-            depth: depth(args.depth),
-        },
-        FormatArg::Jpeg => OutputFormat::Jpeg {
-            quality: args.quality,
-            subsampling: match args.subsampling {
-                SubsamplingArg::Full => Subsampling::Full,
-                SubsamplingArg::Half => Subsampling::Half,
-                SubsamplingArg::Quarter => Subsampling::Quarter,
-            },
-        },
-        FormatArg::Dng => OutputFormat::Dng {
-            depth: depth(args.depth),
-        },
-    };
+    let output_format = output_format(
+        format,
+        args.depth,
+        args.compression,
+        args.quality,
+        args.subsampling,
+    );
     write(&args.output, &image, output_format, &metadata)?;
     let message = format!(
         "Wrote {} ({} × {}, {output_format:?})\n",

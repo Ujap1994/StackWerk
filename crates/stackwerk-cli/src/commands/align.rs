@@ -76,15 +76,9 @@ pub(crate) enum InterpolationArg {
     Bilinear,
 }
 
-/// Arguments of `stackwerk align`.
+/// How frames are aligned (shared by `align` and `stack`).
 #[derive(Debug, Clone, Args)]
-pub(crate) struct AlignArgs {
-    /// The frames of the stack.
-    #[arg(required = true)]
-    inputs: Vec<PathBuf>,
-    /// Directory for the aligned frames (without it, only the report is made).
-    #[arg(long, short)]
-    output: Option<PathBuf>,
+pub(crate) struct AlignmentArgs {
     /// How frames may move.
     #[arg(long, value_enum, default_value_t = ModelArg::Similarity)]
     model: ModelArg,
@@ -101,18 +95,31 @@ pub(crate) struct AlignArgs {
     /// Chain neighbors, align directly to the reference, or choose per frame.
     #[arg(long, value_enum, default_value_t = StrategyArg::Auto)]
     strategy: StrategyArg,
-    /// What happens with borders not every frame covers.
-    #[arg(long, value_enum, default_value_t = BordersArg::Crop)]
-    borders: BordersArg,
     /// Resampling kernel.
     #[arg(long, value_enum, default_value_t = InterpolationArg::Bicubic)]
-    interpolation: InterpolationArg,
+    pub(crate) interpolation: InterpolationArg,
     /// Do not even out exposure differences (flicker).
     #[arg(long)]
     no_exposure: bool,
     /// Do not correct lateral chromatic aberration.
     #[arg(long)]
     no_chromatic_aberration: bool,
+}
+
+/// Arguments of `stackwerk align`.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct AlignArgs {
+    /// The frames of the stack.
+    #[arg(required = true)]
+    inputs: Vec<PathBuf>,
+    /// Directory for the aligned frames (without it, only the report is made).
+    #[arg(long, short)]
+    output: Option<PathBuf>,
+    #[command(flatten)]
+    alignment: AlignmentArgs,
+    /// What happens with borders not every frame covers.
+    #[arg(long, value_enum, default_value_t = BordersArg::Crop)]
+    borders: BordersArg,
     /// Bits per sample of the TIFF output.
     #[arg(long, value_enum, default_value_t = DepthArg::Sixteen)]
     depth: DepthArg,
@@ -136,7 +143,7 @@ pub(crate) struct AlignArgs {
 }
 
 /// The alignment options for the arguments.
-fn align_options(args: &AlignArgs) -> Result<AlignOptions, CliError> {
+fn align_options(args: &AlignmentArgs) -> Result<AlignOptions, CliError> {
     let order = match (&args.manual_order, args.order) {
         (Some(positions), _) => {
             if positions.contains(&0) {
@@ -172,7 +179,7 @@ fn align_options(args: &AlignArgs) -> Result<AlignOptions, CliError> {
     })
 }
 
-fn interpolation(arg: InterpolationArg) -> Interpolation {
+pub(crate) fn interpolation(arg: InterpolationArg) -> Interpolation {
     match arg {
         InterpolationArg::Bicubic => Interpolation::Bicubic,
         InterpolationArg::Lanczos3 => Interpolation::Lanczos3,
@@ -209,7 +216,7 @@ fn flag_name(flag: Flag) -> &'static str {
 }
 
 /// The file name of a path (the whole path if it has none).
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -276,7 +283,7 @@ fn report(alignment: &StackAlignment, inputs: &[PathBuf]) -> Value {
 }
 
 /// A readable summary of the alignment.
-fn summary(alignment: &StackAlignment, inputs: &[PathBuf]) -> String {
+pub(crate) fn summary(alignment: &StackAlignment, inputs: &[PathBuf]) -> String {
     let reference = &alignment.frames[alignment.reference];
     let mut text = format!(
         "Order: {}{} · reference: {} ({} of {})\n",
@@ -325,7 +332,10 @@ fn summary(alignment: &StackAlignment, inputs: &[PathBuf]) -> String {
 }
 
 /// The crop for the border mode, or an error when cropping is impossible.
-fn crop_for(borders: BordersArg, common: Option<Rect>) -> Result<Option<Rect>, CliError> {
+pub(crate) fn crop_for(
+    borders: BordersArg,
+    common: Option<Rect>,
+) -> Result<Option<Rect>, CliError> {
     match (borders, common) {
         (BordersArg::Crop, Some(rect)) => Ok(Some(rect)),
         (BordersArg::Crop, None) => Err(CliError::Usage(
@@ -336,16 +346,20 @@ fn crop_for(borders: BordersArg, common: Option<Rect>) -> Result<Option<Rect>, C
 }
 
 /// Aligns the stack (passes 1 and 2).
-fn align(args: &AlignArgs, decode: DecodeOptions) -> Result<StackAlignment, CliError> {
-    let options = align_options(args)?;
+pub(crate) fn align(
+    inputs: &[PathBuf],
+    alignment: &AlignmentArgs,
+    decode: DecodeOptions,
+) -> Result<StackAlignment, CliError> {
+    let options = align_options(alignment)?;
     let preview = DecodeOptions {
         raw: RawOptions {
             half_size: true,
             ..decode.raw
         },
     };
-    let mut summaries = Vec::with_capacity(args.inputs.len());
-    for path in &args.inputs {
+    let mut summaries = Vec::with_capacity(inputs.len());
+    for path in inputs {
         let (image, info) = load(path, preview)?;
         summaries.push(summarize(
             &image,
@@ -356,19 +370,19 @@ fn align(args: &AlignArgs, decode: DecodeOptions) -> Result<StackAlignment, CliE
         order_frames(&summaries, &options.order).map_err(|e| CliError::Usage(e.to_string()))?;
     let position = reference_position(&order, &summaries, options.reference);
     let first = order.order[position];
-    let (reference, _) = load(&args.inputs[first], decode)?;
+    let (reference, _) = load(&inputs[first], decode)?;
     let (width, height) = (reference.width(), reference.height());
     let mut aligner = Aligner::new(&reference, first, &options);
     drop(reference);
-    let mut frames = Vec::with_capacity(args.inputs.len());
+    let mut frames = Vec::with_capacity(inputs.len());
     for &index in order.order[..position].iter().rev() {
-        frames.push(aligner.next(&load(&args.inputs[index], decode)?.0, index)?);
+        frames.push(aligner.next(&load(&inputs[index], decode)?.0, index)?);
     }
     frames.reverse();
     frames.push(aligner.reference().clone());
     aligner.restart();
     for &index in &order.order[position + 1..] {
-        frames.push(aligner.next(&load(&args.inputs[index], decode)?.0, index)?);
+        frames.push(aligner.next(&load(&inputs[index], decode)?.0, index)?);
     }
     Ok(finish(width, height, order, position, frames))
 }
@@ -386,10 +400,13 @@ fn write_frames(
     std::fs::create_dir_all(directory)?;
     let count = alignment.frames.len();
     let digits = count.to_string().len().max(3);
-    let kind = interpolation(args.interpolation);
+    let kind = interpolation(args.alignment.interpolation);
     let processing = ProcessingInfo {
         method: "align".into(),
-        parameters: vec![("model".into(), format!("{:?}", args.model).to_lowercase())],
+        parameters: vec![(
+            "model".into(),
+            format!("{:?}", args.alignment.model).to_lowercase(),
+        )],
         frame_count: count,
     };
     let policy = MetadataPolicy {
@@ -463,7 +480,7 @@ fn write_mask(alignment: &StackAlignment, path: &Path) -> Result<(), CliError> {
 
 pub(crate) fn run(args: &AlignArgs, out: &mut dyn Write) -> Result<(), CliError> {
     let decode = args.raw.decode_options();
-    let alignment = align(args, decode)?;
+    let alignment = align(&args.inputs, &args.alignment, decode)?;
     out.write_all(summary(&alignment, &args.inputs).as_bytes())?;
     if let Some(path) = &args.report {
         std::fs::write(path, format!("{:#}\n", report(&alignment, &args.inputs)))?;
@@ -511,7 +528,7 @@ mod tests {
             "--no-exposure",
             "--no-chromatic-aberration",
         ]);
-        let mapped = align_options(&args).unwrap();
+        let mapped = align_options(&args.alignment).unwrap();
         assert_eq!(mapped.model, MotionModel::Homography);
         assert_eq!(mapped.reference, ReferenceChoice::Last);
         assert_eq!(mapped.order, OrderMode::Reversed);
@@ -525,7 +542,7 @@ mod tests {
         ];
         for (flags, model) in cases {
             let args = parse(&["a.tif", flags[0], flags[1]]);
-            assert_eq!(align_options(&args).unwrap().model, model);
+            assert_eq!(align_options(&args.alignment).unwrap().model, model);
         }
         for (name, choice) in [
             ("middle", ReferenceChoice::Middle),
@@ -533,7 +550,7 @@ mod tests {
             ("first", ReferenceChoice::First),
         ] {
             assert_eq!(
-                align_options(&parse(&["a.tif", "--reference", name]))
+                align_options(&parse(&["a.tif", "--reference", name]).alignment)
                     .unwrap()
                     .reference,
                 choice
@@ -541,26 +558,27 @@ mod tests {
         }
         for (name, strategy) in [("auto", Strategy::Auto), ("chained", Strategy::Chained)] {
             assert_eq!(
-                align_options(&parse(&["a.tif", "--strategy", name]))
+                align_options(&parse(&["a.tif", "--strategy", name]).alignment)
                     .unwrap()
                     .strategy,
                 strategy
             );
         }
         assert_eq!(
-            align_options(&parse(&["a.tif", "--order", "given"]))
+            align_options(&parse(&["a.tif", "--order", "given"]).alignment)
                 .unwrap()
                 .order,
             OrderMode::AsGiven
         );
         assert_eq!(
-            align_options(&parse(&["a.tif"])).unwrap().order,
+            align_options(&parse(&["a.tif"]).alignment).unwrap().order,
             OrderMode::Auto
         );
-        let manual = align_options(&parse(&["a.tif", "b.tif", "--manual-order", "2,1"])).unwrap();
+        let manual =
+            align_options(&parse(&["a.tif", "b.tif", "--manual-order", "2,1"]).alignment).unwrap();
         assert_eq!(manual.order, OrderMode::Manual(vec![1, 0]));
         assert!(matches!(
-            align_options(&parse(&["a.tif", "--manual-order", "0"])),
+            align_options(&parse(&["a.tif", "--manual-order", "0"]).alignment),
             Err(CliError::Usage(_))
         ));
         assert_eq!(

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 stackwerk-align.workspace = true
+stackwerk-fuse.workspace = true
 stackwerk-core.workspace = true
 stackwerk-io.workspace = true
 stackwerk-color.workspace = true

@@ -548,3 +548,115 @@ fn align_errors() {
     let (code, _, _) = stackwerk(&["align", "missing.tif"]);
     assert_eq!(code, EXIT_FAILURE);
 }
+
+#[test]
+fn stacks_with_every_method() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    for (method, depth) in [
+        ("depthmap", "depth.png"),
+        ("pyramid", "depth.tif"),
+        ("weighted", ""),
+    ] {
+        let result = dir.path().join(format!("{method}.tif"));
+        let depth_path = dir.path().join(depth);
+        let mut extra = vec!["--method", method, "-o", result.to_str().unwrap()];
+        if !depth.is_empty() {
+            extra.extend(["--depth-map", depth_path.to_str().unwrap()]);
+        }
+        let mut list = vec!["stack"];
+        list.extend(files.iter().map(String::as_str));
+        list.extend(extra);
+        let (code, out, err) = stackwerk(&list);
+        assert_eq!(code, 0, "{method}: {err}");
+        assert!(out.contains(&format!("{method} of 3 frames")), "{out}");
+        let image = read(&result).unwrap().image;
+        assert!(
+            image.width() <= 192 && image.width() > 150,
+            "{}",
+            image.width()
+        );
+        if !depth.is_empty() {
+            let map = read(&depth_path).unwrap().image;
+            assert_eq!((map.channels(), map.width()), (1, image.width()));
+        }
+    }
+}
+
+#[test]
+fn stack_presets_and_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let jpeg = dir.path().join("soft.jpg");
+    let dng = dir.path().join("result.dng");
+    let png = dir.path().join("result.png");
+    let runs: [Vec<&str>; 3] = [
+        vec![
+            "--preset",
+            "flowers",
+            "--keep-borders",
+            "-o",
+            jpeg.to_str().unwrap(),
+            "--quality",
+            "90",
+            "--subsampling",
+            "420",
+        ],
+        vec!["--preset", "product", "-o", dng.to_str().unwrap()],
+        vec![
+            "--preset",
+            "minerals",
+            "-o",
+            png.to_str().unwrap(),
+            "--color-space",
+            "linear-rec2020",
+            "--depth",
+            "8",
+        ],
+    ];
+    for extra in runs {
+        let mut list = vec!["stack"];
+        list.extend(files.iter().map(String::as_str));
+        list.extend(extra.iter().copied());
+        let (code, _, err) = stackwerk(&list);
+        assert_eq!(code, 0, "{extra:?}: {err}");
+    }
+    assert_eq!(read(&jpeg).unwrap().image.width(), 192);
+    assert!(dng.exists() && png.exists());
+}
+
+#[test]
+fn stack_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 2);
+    let (code, _, err) = stackwerk(&["stack", &files[0], &files[1], "-o", "result.bmp"]);
+    assert_eq!(code, EXIT_USAGE, "{err}");
+    let gray: Vec<String> = (0..2)
+        .map(|i| {
+            let path = dir.path().join(format!("gray{i}.tif"));
+            let format = OutputFormat::Tiff {
+                depth: SampleDepth::Uint16,
+                compression: TiffCompression::Deflate,
+            };
+            write(
+                &path,
+                &gradient(64, 48, 1),
+                format,
+                &OutputMetadata::default(),
+            )
+            .unwrap();
+            path.to_str().unwrap().to_owned()
+        })
+        .collect();
+    let dng = dir.path().join("gray.dng");
+    let (code, _, err) = stackwerk(&[
+        "stack",
+        &gray[0],
+        &gray[1],
+        "--keep-borders",
+        "-o",
+        dng.to_str().unwrap(),
+    ]);
+    assert_eq!(code, EXIT_USAGE, "{err}");
+    assert!(err.contains("DNG output needs a color image"), "{err}");
+}

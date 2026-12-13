@@ -88,6 +88,8 @@ enum Command {
     Convert(commands::convert::ConvertArgs),
     /// Align the frames of a focus stack and write them as TIFF files.
     Align(Box<commands::align::AlignArgs>),
+    /// Align and fuse a focus stack into one sharp image.
+    Stack(Box<commands::stack::StackArgs>),
     /// Measure performance on your own files.
     Benchmark {
         #[command(subcommand)]
@@ -129,6 +131,7 @@ fn execute(cli: &Cli, out: &mut dyn Write) -> Result<(), CliError> {
         Command::Info { files, json } => commands::info::run(files, *json, out),
         Command::Convert(args) => commands::convert::run(args, out),
         Command::Align(args) => commands::align::run(args, out),
+        Command::Stack(args) => commands::stack::run(args, out),
         Command::Benchmark { what } => commands::benchmark::run(what, out),
     }
 }
