@@ -209,11 +209,13 @@ TIFF export): **105 s / 3.4 GB** (Weighted), **144 s / 4.0 GB** (Pyramid) and
 4.4 CPU seconds; decoding, alignment and resampling are now the larger part.
 A preview of another fusion setting from the proxies of the 60 frames
 (1004 × 670 pixels each) takes **0.49 s** (Weighted), **0.87 s** (Pyramid) and
-**0.56 s** (Depth Map), including the JPEG for the viewer.
+**0.56 s** (Depth Map), including the JPEG for the viewer. Rendering another
+setting in full again reuses the alignment and the frame cache: **83 s**
+(Pyramid) instead of 144 s.
 
 | Measure                                                      | Target                                     |
 | ------------------------------------------------------------ | ------------------------------------------ |
-| Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s                                     |
+| Full pipeline (decode, align, fuse, 16-bit TIFF export), GPU | ≤ 60 s (optional GPU backend, M10)         |
 | Same, CPU only                                               | ≤ 150 s                                    |
 | Proxy preview after a parameter change                       | ≤ 1 s                                      |
 | Peak RAM, any stack size                                     | ≤ 4 GB by default (configurable budget)    |
@@ -284,20 +286,20 @@ decision D2.
 
 ## 8. Milestone overview
 
-| Milestone | Content                                      | Release               | Status      |
-| --------- | -------------------------------------------- | --------------------- | ----------- |
-| **M0**    | Foundation and delivery pipeline             | v0.1.0                | ✅ released |
-| **M1**    | Image core, I/O, color and quality lab       | v0.2.1                | ✅ released |
-| **M2**    | Alignment                                    | v0.3.0                | ✅ released |
-| **M3**    | Fusion engines                               | v0.4.0                | ✅ released |
-| **M4**    | First usable app (MVP UI)                    | v0.5.0                | ✅ released |
-| **M5**    | Performance engine (streaming, GPU, preview) | v0.6.0                | ⬜ next     |
-| **M6**    | Pro UI/UX                                    | v0.7.0                | ⬜          |
-| **M7**    | Retouching                                   | v0.8.0                | ⬜          |
-| **M8**    | Workflow and automation                      | v0.9.0                | ⬜          |
-| **M9**    | Extras                                       | v0.10.0               | ⬜          |
-| **M10**   | Documentation, website and hardening         | v0.11.0 → v1.0.0-rc.1 | ⬜          |
-| **M11**   | Version 1.0.0                                | v1.0.0                | ⬜          |
+| Milestone | Content                                 | Release               | Status      |
+| --------- | --------------------------------------- | --------------------- | ----------- |
+| **M0**    | Foundation and delivery pipeline        | v0.1.0                | ✅ released |
+| **M1**    | Image core, I/O, color and quality lab  | v0.2.1                | ✅ released |
+| **M2**    | Alignment                               | v0.3.0                | ✅ released |
+| **M3**    | Fusion engines                          | v0.4.0                | ✅ released |
+| **M4**    | First usable app (MVP UI)               | v0.5.0                | ✅ released |
+| **M5**    | Performance engine (streaming, preview) | v0.6.0                | ⬜ next     |
+| **M6**    | Pro UI/UX                               | v0.7.0                | ⬜          |
+| **M7**    | Retouching                              | v0.8.0                | ⬜          |
+| **M8**    | Workflow and automation                 | v0.9.0                | ⬜          |
+| **M9**    | Extras                                  | v0.10.0               | ⬜          |
+| **M10**   | Documentation, website and hardening    | v0.11.0 → v1.0.0-rc.1 | ⬜          |
+| **M11**   | Version 1.0.0                           | v1.0.0                | ⬜          |
 
 Patch releases (v0.x.y) ship fixes between milestones. ✋ marks a checkpoint
 where the maintainer tests and accepts before the milestone is closed.
@@ -475,11 +477,9 @@ Goal: meet the budgets in §6 with bounded memory on any stack size.
 
 - [x] End-to-end streaming tile pipeline with a memory budget (default
       configurable, for example 25 % of RAM); prefetch and parallel decode.
-- [ ] GPU backend (wgpu, WGSL) for warping, pyramids, focus measures and
-      blending; automatic CPU fallback; CPU/GPU parity tests.
 - [x] CPU path: rayon, SIMD, cache-friendly tiling.
 - [x] Proxy preview ≤ 1 s with progressive refinement to full resolution.
-- [ ] Disk cache for decoded and aligned frames (size limit, auto cleanup).
+- [x] Disk cache for decoded and aligned frames (size limit, auto cleanup).
 - [ ] Measure on the reference machine and the CI runners; write the final
       budgets into §6.
 - [ ] Profiling guide in the developer docs; performance gate in CI.
@@ -502,7 +502,7 @@ Goal: a modern, fluid, self-explanatory interface.
 - [ ] Onboarding: first-start tour and a built-in synthetic demo stack.
 - [ ] Accessibility: full keyboard operation, screen-reader labels, WCAG AA
       contrast, reduced motion.
-- [ ] Settings: language, theme, GPU/CPU, memory budget, scratch folder,
+- [ ] Settings: language, theme, memory budget, scratch folder,
       export defaults.
 - [ ] ✋ Usability review with the maintainer.
 
@@ -561,6 +561,12 @@ Goal: process many stacks without babysitting.
 - [ ] Hardening: fuzzing campaign, soak test with 500 frames, low-memory tests,
       Electron security review, dependency audit.
 - [ ] Final UX and performance audit.
+- [ ] Optional GPU backend (wgpu, WGSL) for warping, pyramids, focus
+      measures and blending, only if the performance audit asks for it;
+      automatic CPU fallback; CPU/GPU parity within the quality gates. (Moved
+      from M5 on 2026-12-13: the maintainer puts result quality before speed,
+      and the CPU path stacks the 60-frame reference stack in 1.7–2.5
+      minutes.)
 - [ ] v1.0.0-rc.1; ✋ maintainer acceptance test with own stacks.
 
 ### M11 – Version 1.0.0
