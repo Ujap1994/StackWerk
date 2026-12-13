@@ -92,6 +92,22 @@ fn parse(exif: &[u8]) -> Vec<Field> {
         .map_or_else(|_| Vec::new(), |parsed| parsed.fields().cloned().collect())
 }
 
+/// The subject (focus) distance in meters from the EXIF `SubjectDistance`
+/// field, if recorded. Unknown (0) and infinity (all bits set) give `None`.
+#[must_use]
+pub fn subject_distance(exif: &[u8]) -> Option<f64> {
+    parse(exif)
+        .iter()
+        .filter(|field| field.tag.number() == 0x9206)
+        .find_map(|field| match &field.value {
+            Value::Rational(values) => values
+                .first()
+                .filter(|r| r.num != 0 && r.num != u32::MAX && r.denom != 0)
+                .map(|r| f64::from(r.num) / f64::from(r.denom)),
+            _ => None,
+        })
+}
+
 /// Writes the kept fields as new EXIF data with orientation 1.
 fn rewrite(fields: &[Field]) -> Option<Vec<u8>> {
     let orientation = Field {
@@ -560,5 +576,35 @@ mod tests {
             value: Value::Rational(vec![]),
         };
         assert_eq!(xmp_value(&empty_rational), None);
+    }
+
+    #[test]
+    fn reads_the_subject_distance() {
+        let exif = |entry: TiffEntry| tiff_file(&[], move |_| vec![entry]);
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::rational(0x9206, &[(37, 100)]))),
+            Some(0.37)
+        );
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::rational(0x9206, &[(0, 1)]))),
+            None
+        );
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::rational(0x9206, &[(u32::MAX, 1)]))),
+            None
+        );
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::rational(0x9206, &[(1, 0)]))),
+            None
+        );
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::short(0x9206, &[3]))),
+            None
+        );
+        assert_eq!(
+            subject_distance(&exif(TiffEntry::short(0x0112, &[1]))),
+            None
+        );
+        assert_eq!(subject_distance(b"garbage"), None);
     }
 }

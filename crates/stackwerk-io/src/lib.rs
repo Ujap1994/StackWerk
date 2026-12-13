@@ -43,5 +43,5 @@ pub use encode::{OutputFormat, OutputMetadata, SampleDepth, TiffCompression, enc
 pub use error::IoError;
 pub use format::{Format, RAW_EXTENSIONS};
 pub use jpeg_encoder::Subsampling;
-pub use metadata::{MetadataPolicy, ProcessingInfo, output_metadata};
+pub use metadata::{MetadataPolicy, ProcessingInfo, output_metadata, subject_distance};
 pub use stackwerk_libraw::{Demosaic, RawMetadata, RawOptions, libraw_version};
