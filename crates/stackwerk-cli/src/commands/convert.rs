@@ -4,12 +4,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, ValueEnum};
-use stackwerk_color::{ColorSpace, OutputProfile, SourceProfile, from_working, to_working};
+use stackwerk_color::{ColorSpace, OutputProfile, from_working};
 use stackwerk_io::{
-    MetadataPolicy, OutputFormat, ProcessingInfo, SampleDepth, SourceColor, Subsampling,
-    TiffCompression, output_metadata, read_with, write,
+    MetadataPolicy, OutputFormat, ProcessingInfo, SampleDepth, Subsampling, TiffCompression,
+    output_metadata, write,
 };
 
+use super::load;
 use crate::{CliError, RawArgs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -113,7 +114,30 @@ fn format_for(path: &Path, explicit: Option<FormatArg>) -> Result<FormatArg, Cli
     }
 }
 
-fn depth(arg: DepthArg) -> SampleDepth {
+/// The output profile for a color-space choice; `icc` is the input's own profile.
+pub(crate) fn profile_for(color: ColorArg, icc: Option<&Vec<u8>>) -> OutputProfile {
+    match color {
+        ColorArg::LinearRec2020 => OutputProfile::Space(ColorSpace::LinearRec2020),
+        ColorArg::Srgb => OutputProfile::Space(ColorSpace::Srgb),
+        ColorArg::DisplayP3 => OutputProfile::Space(ColorSpace::DisplayP3),
+        ColorArg::AdobeRgbCompatible => OutputProfile::Space(ColorSpace::AdobeRgbCompatible),
+        ColorArg::Prophoto => OutputProfile::Space(ColorSpace::ProPhoto),
+        ColorArg::Source => icc
+            .cloned()
+            .map_or(OutputProfile::Space(ColorSpace::Srgb), OutputProfile::Icc),
+    }
+}
+
+/// The TIFF compression for an option value.
+pub(crate) fn compression(arg: CompressionArg) -> TiffCompression {
+    match arg {
+        CompressionArg::None => TiffCompression::None,
+        CompressionArg::Lzw => TiffCompression::Lzw,
+        CompressionArg::Deflate => TiffCompression::Deflate,
+    }
+}
+
+pub(crate) fn depth(arg: DepthArg) -> SampleDepth {
     match arg {
         DepthArg::Eight => SampleDepth::Uint8,
         DepthArg::Sixteen => SampleDepth::Uint16,
@@ -123,26 +147,13 @@ fn depth(arg: DepthArg) -> SampleDepth {
 
 pub(crate) fn run(args: &ConvertArgs, out: &mut dyn Write) -> Result<(), CliError> {
     let format = format_for(&args.output, args.format)?;
-    let decoded = read_with(&args.input, args.raw.decode_options())?;
-    let source = match decoded.info.color {
-        SourceColor::LinearRec2020 => SourceProfile::LinearRec2020,
-        SourceColor::Encoded => SourceProfile::from_icc(decoded.info.icc_profile.as_deref()),
+    let (working, info) = load(&args.input, args.raw.decode_options())?;
+    let color = if format == FormatArg::Dng {
+        ColorArg::LinearRec2020
+    } else {
+        args.color_space
     };
-    let working = to_working(&decoded.image, &source)?;
-    let profile = match (format, args.color_space) {
-        (FormatArg::Dng, _) | (_, ColorArg::LinearRec2020) => {
-            OutputProfile::Space(ColorSpace::LinearRec2020)
-        }
-        (_, ColorArg::Srgb) => OutputProfile::Space(ColorSpace::Srgb),
-        (_, ColorArg::DisplayP3) => OutputProfile::Space(ColorSpace::DisplayP3),
-        (_, ColorArg::AdobeRgbCompatible) => OutputProfile::Space(ColorSpace::AdobeRgbCompatible),
-        (_, ColorArg::Prophoto) => OutputProfile::Space(ColorSpace::ProPhoto),
-        (_, ColorArg::Source) => decoded
-            .info
-            .icc_profile
-            .clone()
-            .map_or(OutputProfile::Space(ColorSpace::Srgb), OutputProfile::Icc),
-    };
+    let profile = profile_for(color, info.icc_profile.as_ref());
     let (image, icc) = from_working(&working, &profile)?;
     if format == FormatArg::Dng && image.channels() != 3 {
         return Err(CliError::Usage("DNG output needs a color image".into()));
@@ -155,15 +166,11 @@ pub(crate) fn run(args: &ConvertArgs, out: &mut dyn Write) -> Result<(), CliErro
     let policy = MetadataPolicy {
         strip_personal: args.strip_personal,
     };
-    let metadata = output_metadata(Some(&decoded.info), &processing, Some(icc), policy);
+    let metadata = output_metadata(Some(&info), &processing, Some(icc), policy);
     let output_format = match format {
         FormatArg::Tiff => OutputFormat::Tiff {
             depth: depth(args.depth),
-            compression: match args.compression {
-                CompressionArg::None => TiffCompression::None,
-                CompressionArg::Lzw => TiffCompression::Lzw,
-                CompressionArg::Deflate => TiffCompression::Deflate,
-            },
+            compression: compression(args.compression),
         },
         FormatArg::Png => OutputFormat::Png {
             depth: depth(args.depth),

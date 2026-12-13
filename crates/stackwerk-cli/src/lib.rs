@@ -31,6 +31,9 @@ pub enum CliError {
     /// A color conversion failed.
     #[error(transparent)]
     Color(#[from] stackwerk_color::ColorError),
+    /// The frames cannot be aligned.
+    #[error(transparent)]
+    Align(#[from] stackwerk_align::AlignError),
     /// The arguments do not make sense together.
     #[error("{0}")]
     Usage(String),
@@ -83,6 +86,8 @@ enum Command {
     },
     /// Convert an image to TIFF, PNG, JPEG or DNG, with color management.
     Convert(commands::convert::ConvertArgs),
+    /// Align the frames of a focus stack and write them as TIFF files.
+    Align(Box<commands::align::AlignArgs>),
     /// Measure performance on your own files.
     Benchmark {
         #[command(subcommand)]
@@ -123,6 +128,7 @@ fn execute(cli: &Cli, out: &mut dyn Write) -> Result<(), CliError> {
     match &cli.command {
         Command::Info { files, json } => commands::info::run(files, *json, out),
         Command::Convert(args) => commands::convert::run(args, out),
+        Command::Align(args) => commands::align::run(args, out),
         Command::Benchmark { what } => commands::benchmark::run(what, out),
     }
 }

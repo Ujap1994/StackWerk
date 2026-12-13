@@ -14,7 +14,7 @@ use std::process::Command;
 
 use stackwerk_cli::{EXIT_FAILURE, EXIT_USAGE, run};
 use stackwerk_core::Image;
-use stackwerk_io::{OutputFormat, OutputMetadata, SampleDepth, read, write};
+use stackwerk_io::{OutputFormat, OutputMetadata, SampleDepth, TiffCompression, read, write};
 
 struct BrokenPipe;
 
@@ -402,4 +402,149 @@ fn the_binary_runs_and_reports_memory() {
         .unwrap();
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(value["peakMegabytes"].as_f64().unwrap() > 0.0);
+}
+
+/// A small synthetic stack (shared detail in all color channels) written as
+/// 16-bit TIFF files.
+fn stack_files(dir: &Path, frames: usize) -> Vec<String> {
+    use stackwerk_lab::{SceneKind, StackConfig, generate, render};
+    let truth = render(SceneKind::Edges, 192, 144, 3);
+    let stack = generate(
+        &truth,
+        &StackConfig {
+            frames,
+            ..StackConfig::default()
+        },
+    );
+    stack
+        .frames
+        .iter()
+        .enumerate()
+        .map(|(i, frame)| {
+            let path = dir.join(format!("frame{i}.tif"));
+            let format = OutputFormat::Tiff {
+                depth: SampleDepth::Uint16,
+                compression: TiffCompression::Deflate,
+            };
+            write(&path, frame, format, &OutputMetadata::default()).unwrap();
+            path.to_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+fn align_args<'a>(files: &'a [String], extra: &[&'a str]) -> Vec<&'a str> {
+    let mut list = vec!["align"];
+    list.extend(files.iter().map(String::as_str));
+    list.extend_from_slice(extra);
+    list
+}
+
+#[test]
+fn aligns_a_stack() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 4);
+    let aligned = dir.path().join("aligned");
+    let report = dir.path().join("report.json");
+    let mask = dir.path().join("mask.png");
+    let extra = [
+        "--output",
+        aligned.to_str().unwrap(),
+        "--report",
+        report.to_str().unwrap(),
+        "--mask",
+        mask.to_str().unwrap(),
+    ];
+    let (code, out, err) = stackwerk(&align_args(&files, &extra));
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("Order: as given") && out.contains("Common area:"),
+        "{out}"
+    );
+    assert_eq!(std::fs::read_dir(&aligned).unwrap().count(), 4);
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    assert_eq!(json["frames"].as_array().unwrap().len(), 4);
+    assert_eq!(json["reference"], "frame2.tif");
+    assert!(
+        json["frames"][0]["chromaticAberration"].is_object(),
+        "{json}"
+    );
+    let first = read(&aligned.join("001-frame0.tif")).unwrap();
+    assert_eq!(
+        first.image.width() as u64,
+        json["crop"]["width"].as_u64().unwrap()
+    );
+    assert_eq!(read(&mask).unwrap().image.width(), 192);
+}
+
+#[test]
+fn align_options_and_border_modes() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let filled = dir.path().join("filled");
+    let extra = [
+        "--output",
+        filled.to_str().unwrap(),
+        "--borders",
+        "fill",
+        "--interpolation",
+        "lanczos3",
+        "--depth",
+        "32",
+        "--compression",
+        "none",
+        "--color-space",
+        "linear-rec2020",
+        "--strip-personal",
+        "--manual-order",
+        "2,1,3",
+        "--model",
+        "translation",
+    ];
+    let (code, out, err) = stackwerk(&align_args(&files, &extra));
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Order: manual"), "{out}");
+    let middle = read(&filled.join("002-frame0.tif")).unwrap();
+    assert_eq!((middle.image.width(), middle.image.height()), (192, 144));
+    // Without an output directory only the summary is made.
+    let extra = [
+        "--borders",
+        "keep",
+        "--no-exposure",
+        "--no-chromatic-aberration",
+        "--strategy",
+        "chained",
+    ];
+    let (code, out, err) = stackwerk(&align_args(&files, &extra));
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("chained") && !out.contains("Wrote"), "{out}");
+}
+
+#[test]
+fn align_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let (code, _, err) = stackwerk(&align_args(&files, &["--manual-order", "1,1,2"]));
+    assert_eq!(
+        (code, err.contains("invalid frame order")),
+        (EXIT_USAGE, true),
+        "{err}"
+    );
+    let small = dir.path().join("small.tif");
+    write(
+        &small,
+        &gradient(40, 30, 3),
+        OutputFormat::Tiff {
+            depth: SampleDepth::Uint16,
+            compression: TiffCompression::Deflate,
+        },
+        &OutputMetadata::default(),
+    )
+    .unwrap();
+    let mixed = vec![files[0].clone(), small.to_str().unwrap().to_owned()];
+    let (code, _, err) = stackwerk(&align_args(&mixed, &["--order", "given"]));
+    assert_eq!(code, EXIT_FAILURE, "{err}");
+    assert!(err.contains("reference is"), "{err}");
+    let (code, _, _) = stackwerk(&["align", "missing.tif"]);
+    assert_eq!(code, EXIT_FAILURE);
 }
