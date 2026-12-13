@@ -77,3 +77,24 @@ frame of the reference camera. Without defocus the error is below 0.005 px.
 Property tests (`tests/properties.rs`) recover random similarity transforms
 from a fixed seed and check the transform algebra (composition, inverse,
 rescaling) for hundreds of random transforms.
+
+## Fusion quality
+
+`crates/stackwerk-fuse/tests/quality.rs` fuses synthetic stacks (nine frames,
+384 × 288, with and without sensor noise) of every scene type with all three
+methods and compares the result with the all-in-focus ground truth: SSIM,
+mean ΔE2000 and the halo ratio (luminance error near depth steps divided by
+the error elsewhere). The measured values are recorded per scene, noise and
+method as baselines that may only become stricter; texture scenes must in
+addition meet ROADMAP §6.3 (SSIM ≥ 0.98, ΔE2000 ≤ 1.0). All three methods reach
+SSIM 0.998 and ΔE2000 below 0.42 on noise-free texture scenes.
+
+`tests/focus_selection.rs` chose the default focus measure: for each measure,
+how often the sharpest frame lies within one frame of the true depth on noisy
+stacks of four scene types. The energy of the Laplacian of Gaussian (0.809)
+was best, ahead of Tenengrad and local variance (0.806) and the modified
+Laplacian (0.698).
+
+Thin hairs in front of a background are the hardest case for every method:
+the background right next to a hair is hidden by the blurred hair in every
+frame that shows the background sharp, so no frame holds it.

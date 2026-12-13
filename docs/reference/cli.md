@@ -203,6 +203,56 @@ the common area:
 }
 ```
 
+### `stackwerk stack <INPUTS>... --output <FILE>`
+
+Aligns the frames (exactly as `stackwerk align`) and fuses them into one image
+that is sharp everywhere. The format of the result follows the file extension
+(`.tif`, `.png`, `.jpg`, `.dng`) unless `--format` is given; it is cropped to
+the area every frame covers unless `--keep-borders` is given. Frames are read
+one after the other — the Depth Map method reads them twice — so memory stays
+at the size of a few frames.
+
+| Method     | How it works                                                                                                  | Best for                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `pyramid`  | Laplacian pyramid: at every scale the detail with the most local contrast wins (default).                     | Hairs, antennae, bristles and other fine overlapping detail |
+| `depthmap` | Finds the sharpest frame per pixel, smooths that depth map along the subject's edges, blends the two nearest. | Continuous surfaces: minerals, textures, products           |
+| `weighted` | Every frame contributes with a smooth weight that grows steeply with its sharpness.                           | Soft subjects such as flowers                               |
+
+| Option                                 | Values (default first)                      | Effect                                                                                                                                |
+| -------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--output`, `-o`                       | file                                        | The result.                                                                                                                           |
+| `--preset`                             | `insects`, `minerals`, `flowers`, `product` | Method and settings for a kind of subject (see below).                                                                                |
+| `--method`                             | `pyramid`, `depthmap`, `weighted`           | Fusion method; overrides the preset's.                                                                                                |
+| `--smoothing`                          | pixels                                      | Smoothing of the weights or of the depth map; overrides the preset.                                                                   |
+| `--radius`                             | pixels                                      | Radius of the depth map's edge-preserving filter; overrides the preset.                                                               |
+| `--depth-map`                          | file (`.png` or `.tif`)                     | Also writes the depth map as 16-bit gray: 0 is the first frame, white the last.                                                       |
+| `--keep-borders`                       | —                                           | Keeps the borders not every frame covers instead of cropping them.                                                                    |
+| `--format`, `--depth`, `--compression` | as for `convert`                            | Output format and encoding.                                                                                                           |
+| `--quality`, `--subsampling`           | as for `convert`                            | JPEG settings.                                                                                                                        |
+| `--color-space`, `--strip-personal`    | as for `convert`                            | Output color space and metadata.                                                                                                      |
+| alignment options                      | as for `align`                              | `--model`, `--reference`, `--order`, `--manual-order`, `--strategy`, `--interpolation`, `--no-exposure`, `--no-chromatic-aberration`. |
+| `--demosaic`, `--half-size`            | as for `convert`                            | RAW decoding.                                                                                                                         |
+
+| Preset     | Method     | Settings                                       |
+| ---------- | ---------- | ---------------------------------------------- |
+| `insects`  | `pyramid`  | Standard                                       |
+| `minerals` | `depthmap` | Standard                                       |
+| `flowers`  | `weighted` | Softer weights (smoothing 3 px, exponent 3)    |
+| `product`  | `depthmap` | Calmer depth map (smoothing 2 px, radius 4 px) |
+
+```console
+$ stackwerk stack ~/Pictures/StackWerk\ Demo/*.tif --preset insects -o result.tif --depth-map depth.png
+Order: as given · reference: frame-07.tif (7 of 12)
+…
+Wrote result.tif (1902 × 1068, pyramid of 12 frames)
+Wrote depth.png
+```
+
+Sharpness is measured with the energy of the Laplacian of Gaussian, which
+found the sharpest frame most reliably on the synthetic test scenes; the
+measure ignores the noise level of each frame and clipped highlights, so
+blurred frames do not contribute their noise.
+
 ### `stackwerk benchmark decode <PATHS>...`
 
 Decodes every image in the given folders or files and reports the time and

@@ -405,28 +405,30 @@ drift.
 
 Goal: three complementary, high-quality methods with defaults that work.
 
-- [ ] Focus-measure library (modified Laplacian / sum-modified Laplacian,
+- [x] Focus-measure library (modified Laplacian / sum-modified Laplacian,
       Tenengrad, local variance, LoG energy, noise-aware variants), selected by
       benchmark on the synthetic suite.
-- [ ] **Depth Map** method: per-pixel focus index → depth map → edge-aware
+- [x] **Depth Map** method: per-pixel focus index → depth map → edge-aware
       regularization (guided filter, weighted median) → interpolation between
       neighboring frames → soft transitions. Best for continuous surfaces;
       keeps colors and contrast faithful.
-- [ ] **Pyramid** method: Laplacian pyramid fusion with salience selection and
+- [x] **Pyramid** method: Laplacian pyramid fusion with salience selection and
       consistency verification, halo and contrast control, fusion on luminance
       with chroma from weights to avoid color shifts. Best for overlapping fine
       structures (hairs, antennae, bristles).
-- [ ] **Weighted** method: smooth per-pixel weights from the focus measure with
+- [x] **Weighted** method: smooth per-pixel weights from the focus measure with
       radius and smoothing. Most natural look on soft subjects.
 - [ ] **Wavelet** method (experimental flag): complex-wavelet fusion; shipped
-      only if it wins at least one scene class in the quality suite.
-- [ ] Parameters with good defaults (radius, smoothing) and presets: Insects /
+      only if it wins at least one scene class in the quality suite. Not part
+      of v0.4.0: the three methods already cover every scene class; revisit
+      when a scene class lacks a winner.
+- [x] Parameters with good defaults (radius, smoothing) and presets: Insects /
       hairy subjects, Minerals / textures, Flowers / soft, Product / studio.
-- [ ] Noise and highlight handling: no noise pickup from blurred frames,
+- [x] Noise and highlight handling: no noise pickup from blurred frames,
       protection of specular highlights.
-- [ ] Depth map as a by-product (16-bit).
-- [ ] Quality gates per method (§6.3); baselines recorded, then only stricter.
-- [ ] CLI: `stackwerk stack --method depthmap|pyramid|weighted …`.
+- [x] Depth map as a by-product (16-bit).
+- [x] Quality gates per method (§6.3); baselines recorded, then only stricter.
+- [x] CLI: `stackwerk stack --method depthmap|pyramid|weighted …`.
 - [ ] ✋ Maintainer judges the three results of the reference stack.
 
 ### M4 – First usable app (MVP UI) → v0.5.0

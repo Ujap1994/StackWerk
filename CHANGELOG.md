@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Fusion engine (`stackwerk-fuse`) with three methods: **Pyramid** (Laplacian
+  pyramid; fine overlapping detail such as hairs), **Depth Map** (per-pixel
+  depth with sub-frame precision, edge-aware regularization and interpolation
+  between neighboring frames; continuous surfaces) and **Weighted** (smooth
+  sharpness weights; soft subjects).
+- Focus-measure library (modified and sum-modified Laplacian, Tenengrad,
+  local variance, Laplacian-of-Gaussian energy) with a noise-aware variant;
+  the default was chosen by benchmark on the synthetic suite.
+- Protection against noise from blurred frames and against clipped
+  highlights; the Pyramid method keeps the luminance within the range of the
+  frames, which prevents halos, and takes color from weighted color ratios.
+- Depth map as a 16-bit by-product.
+- Presets: insects, minerals, flowers, product.
+- `stackwerk stack`: aligns and fuses a stack from the command line and writes
+  TIFF, PNG, JPEG or DNG, optionally with the depth map.
+
+### Quality
+
+- Fusion baselines per scene, noise and method (SSIM, ΔE2000, halo ratio),
+  which may only become stricter; texture scenes meet ROADMAP §6.3.
+
 ## [0.3.0] - 2026-12-13
 
 Alignment: StackWerk's engine now lines up the frames of a focus stack to a
