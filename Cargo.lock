@@ -1116,12 +1116,14 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "stackwerk-core",
+ "stackwerk-pipeline",
 ]
 
 [[package]]
 name = "stackwerk-pipeline"
 version = "0.4.0"
 dependencies = [
+ "serde_json",
  "stackwerk-align",
  "stackwerk-color",
  "stackwerk-core",

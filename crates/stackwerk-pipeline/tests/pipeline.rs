@@ -102,10 +102,7 @@ fn imports_files_and_folders() {
         found,
         vec![files[0].clone(), files[1].clone(), files[0].clone()]
     );
-    assert_eq!(
-        expand(&[dir.path().join("missing")]),
-        [] as [std::path::PathBuf; 0]
-    );
+    assert_eq!(expand(&[dir.path().join("missing")]), [] as [PathBuf; 0]);
     let recorder = Recorder::new(usize::MAX);
     let frames = import(&[dir.path().to_path_buf()], 64, &recorder).unwrap();
     assert_eq!(frames.len(), 2);

@@ -15,6 +15,7 @@ stackwerk-color.workspace = true
 stackwerk-core.workspace = true
 stackwerk-fuse.workspace = true
 stackwerk-io.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

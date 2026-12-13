@@ -9,8 +9,10 @@ import {
   type MainToHostMessage,
 } from '@shared/engine';
 
+import { JobRunner, type NativeJobs } from './jobs';
+
 /** The functions of the native addon (crates/stackwerk-node). */
-export interface NativeEngine {
+export interface NativeEngine extends NativeJobs {
   dispatch(request: string): string;
 }
 
@@ -18,6 +20,7 @@ export interface NativeEngine {
 export interface HostMessagePort {
   postMessage(message: unknown): void;
   on(event: 'message', listener: (event: { data: unknown }) => void): void;
+  on(event: 'close', listener: () => void): void;
   start(): void;
 }
 
@@ -38,7 +41,10 @@ function errorMessage(error: unknown): string {
  * Answers one message from a window. Returns `null` for messages that are not
  * requests (they are ignored).
  */
-export function handleRequest(engine: NativeEngine, data: unknown): EngineReply | null {
+export function handleRequest(
+  engine: Pick<NativeEngine, 'dispatch'>,
+  data: unknown,
+): EngineReply | null {
   if (!isEngineRequest(data)) {
     return null;
   }
@@ -91,7 +97,16 @@ export function startHost(
     if (port === undefined) {
       return;
     }
+    const jobs = new JobRunner(engine, (message) => {
+      port.postMessage(message);
+    });
+    port.on('close', () => {
+      jobs.dispose();
+    });
     port.on('message', (message) => {
+      if (jobs.handle(message.data)) {
+        return;
+      }
       const reply = handleRequest(engine, message.data);
       if (reply !== null) {
         port.postMessage(reply);

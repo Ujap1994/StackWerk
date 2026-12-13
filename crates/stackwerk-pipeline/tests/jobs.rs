@@ -1,0 +1,183 @@
+//! The job protocol of the desktop app, through its threads and polling.
+
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use stackwerk_io::{OutputFormat, OutputMetadata, SampleDepth, TiffCompression, read, write};
+use stackwerk_lab::{SceneKind, StackConfig, generate, render};
+use stackwerk_pipeline::Jobs;
+
+fn stack_files(dir: &Path, frames: usize) -> Vec<String> {
+    let truth = render(SceneKind::Edges, 160, 120, 3);
+    let format = OutputFormat::Tiff {
+        depth: SampleDepth::Uint16,
+        compression: TiffCompression::Deflate,
+    };
+    generate(
+        &truth,
+        &StackConfig {
+            frames,
+            ..StackConfig::default()
+        },
+    )
+    .frames
+    .iter()
+    .enumerate()
+    .map(|(i, frame)| {
+        let path = dir.join(format!("frame{i}.tif"));
+        write(&path, frame, format, &OutputMetadata::default()).unwrap();
+        path.to_str().unwrap().to_owned()
+    })
+    .collect()
+}
+
+/// Polls a job until it is done; returns all of its events.
+fn finish(jobs: &Jobs, id: u32) -> Vec<Value> {
+    let start = Instant::now();
+    let mut events = Vec::new();
+    loop {
+        let reply: Value = serde_json::from_str(&jobs.poll(id)).unwrap();
+        events.extend(reply["events"].as_array().unwrap().iter().cloned());
+        if reply["done"].as_bool().unwrap() {
+            return events;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(120),
+            "job {id} did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn outcome(jobs: &Jobs, request: &Value) -> Value {
+    let events = finish(jobs, jobs.start(&request.to_string()));
+    events.last().unwrap().clone()
+}
+
+#[test]
+fn import_render_export_and_tiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let jobs = Jobs::new();
+    let id = jobs.start(&json!({ "method": "stack.import", "params": { "paths": [dir.path()], "thumbnailSize": 64 } }).to_string());
+    let events = finish(&jobs, id);
+    assert!(
+        events
+            .iter()
+            .any(|e| e["type"] == "progress" && e["stage"] == "import")
+    );
+    let frames = &events.last().unwrap()["result"]["frames"];
+    assert_eq!(frames.as_array().unwrap().len(), 3);
+    assert_eq!(frames[0]["name"], "frame0.tif");
+    assert!(
+        frames[0]["thumbnail"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/jpeg;base64,")
+    );
+
+    // Nothing rendered yet.
+    let early = outcome(&jobs, &json!({ "method": "result.tile", "params": {} }));
+    assert_eq!(early["error"]["code"], "invalidRequest");
+
+    let render = json!({ "method": "stack.render", "params": { "paths": files, "preset": "minerals", "previewSize": 100 } });
+    let done = outcome(&jobs, &render);
+    let result = &done["result"];
+    assert_eq!(result["method"], "depthmap");
+    assert_eq!(result["frames"].as_array().unwrap().len(), 3);
+    let width = result["width"].as_u64().unwrap();
+
+    let tif = dir.path().join("result.tif");
+    let depth = dir.path().join("depth.png");
+    let exported = outcome(
+        &jobs,
+        &json!({ "method": "stack.export", "params": { "path": tif, "depthMapPath": depth, "colorSpace": "display-p3", "stripPersonal": true } }),
+    );
+    assert_eq!(exported["result"]["path"], tif.to_str().unwrap());
+    assert_eq!(read(&tif).unwrap().image.width() as u64, width);
+    assert!(depth.exists());
+
+    let tile = outcome(
+        &jobs,
+        &json!({ "method": "result.tile", "params": { "x": 10, "y": 5, "width": 40, "height": 30, "maxSize": 64 } }),
+    );
+    assert_eq!(
+        (
+            tile["result"]["width"].as_u64(),
+            tile["result"]["height"].as_u64()
+        ),
+        (Some(40), Some(30))
+    );
+    let whole = outcome(
+        &jobs,
+        &json!({ "method": "result.tile", "params": { "x": 100_000 } }),
+    );
+    assert_eq!(whole["result"]["width"].as_u64(), Some(1));
+
+    let bad_export = outcome(
+        &jobs,
+        &json!({ "method": "stack.export", "params": { "path": dir.path().join("x.bmp") } }),
+    );
+    assert_eq!(bad_export["error"]["code"], "invalidRequest");
+    let gray = dir.path().join("x.jpg");
+    let jpeg = outcome(
+        &jobs,
+        &json!({ "method": "stack.export", "params": { "path": gray, "quality": 80 } }),
+    );
+    assert_eq!(jpeg["result"]["depthMap"], Value::Null);
+}
+
+#[test]
+fn errors_and_cancellation() {
+    let jobs = Jobs::new();
+    assert_eq!(
+        outcome(&jobs, &json!({ "method": "nope" }))["error"]["code"],
+        "methodNotFound"
+    );
+    let not_json = finish(&jobs, jobs.start("{"));
+    assert_eq!(not_json.last().unwrap()["error"]["code"], "invalidRequest");
+    let missing = outcome(
+        &jobs,
+        &json!({ "method": "stack.render", "params": { "paths": ["/nonexistent/a.tif"] } }),
+    );
+    assert_eq!(missing["error"]["code"], "failed");
+    let no_path = outcome(&jobs, &json!({ "method": "stack.export", "params": {} }));
+    assert_eq!(no_path["error"]["code"], "invalidRequest");
+    let bad_color = outcome(
+        &jobs,
+        &json!({ "method": "stack.export", "params": { "path": "a.tif", "colorSpace": "x" } }),
+    );
+    assert_eq!(bad_color["error"]["code"], "invalidRequest");
+    let unrendered = outcome(
+        &jobs,
+        &json!({ "method": "stack.export", "params": { "path": "a.tif" } }),
+    );
+    assert_eq!(
+        unrendered["error"]["message"],
+        "nothing has been rendered yet"
+    );
+    for params in [
+        json!({ "paths": [], "model": "x" }),
+        json!({ "paths": [], "preset": "x" }),
+    ] {
+        let bad = outcome(
+            &jobs,
+            &json!({ "method": "stack.render", "params": params }),
+        );
+        assert_eq!(bad["error"]["code"], "invalidRequest");
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let id =
+        jobs.start(&json!({ "method": "stack.render", "params": { "paths": files } }).to_string());
+    assert!(jobs.cancel(id));
+    let events = finish(&jobs, id);
+    assert_eq!(events.last().unwrap()["error"]["code"], "cancelled");
+    assert!(!jobs.cancel(id));
+    // A forgotten job is done with no events.
+    assert_eq!(jobs.poll(id), r#"{"done":true,"events":[]}"#);
+}

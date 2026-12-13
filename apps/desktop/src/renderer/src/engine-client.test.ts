@@ -76,4 +76,47 @@ describe('EngineClient', () => {
     client.disconnect();
     expect(client.connected).toBe(false);
   });
+
+  it('runs jobs with progress, results, errors and cancellation', async () => {
+    const client = new EngineClient(fakeTarget().target);
+    const port = new FakePort(() => undefined);
+    client.attach(port as unknown as MessagePort);
+    const progress = vi.fn();
+    const job = client.startJob('stack.import', { paths: ['a'] }, progress);
+    expect(port.sent).toEqual([
+      { type: 'job.start', job: 1, method: 'stack.import', params: { paths: ['a'] } },
+    ]);
+    port.receive({
+      type: 'job.event',
+      job: 1,
+      event: { type: 'progress', stage: 'import', done: 1, total: 2 },
+    });
+    expect(progress).toHaveBeenCalledWith({ type: 'progress', stage: 'import', done: 1, total: 2 });
+    port.receive({ type: 'job.event', job: 99, event: { type: 'result', result: 0 } });
+    port.receive({ type: 'job.event', job: 1, event: { type: 'result', result: { frames: [] } } });
+    await expect(job.result).resolves.toEqual({ frames: [] });
+
+    const failing = client.startJob('stack.render', {});
+    failing.cancel();
+    expect(port.sent.at(-1)).toEqual({ type: 'job.cancel', job: 2 });
+    port.receive({
+      type: 'job.event',
+      job: 2,
+      event: { type: 'progress', stage: 'align', done: 1, total: 3 },
+    });
+    port.receive({
+      type: 'job.event',
+      job: 2,
+      event: { type: 'error', error: { code: 'cancelled', message: 'cancelled' } },
+    });
+    await expect(failing.result).rejects.toMatchObject({ code: 'cancelled' });
+
+    const lost = client.startJob('stack.render', {});
+    client.disconnect();
+    await expect(lost.result).rejects.toMatchObject({ code: 'disconnected' });
+    lost.cancel();
+    const offline = client.startJob('stack.render', {});
+    await expect(offline.result).rejects.toMatchObject({ code: 'disconnected' });
+    offline.cancel();
+  });
 });

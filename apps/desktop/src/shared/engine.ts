@@ -38,7 +38,13 @@ export interface EngineRequest {
  * plus problems outside the engine (host and transport).
  */
 export type EngineErrorCode =
-  'invalidRequest' | 'methodNotFound' | 'hostError' | 'disconnected' | 'timeout';
+  | 'invalidRequest'
+  | 'methodNotFound'
+  | 'hostError'
+  | 'disconnected'
+  | 'timeout'
+  | 'cancelled'
+  | 'failed';
 
 export interface EngineErrorBody {
   readonly code: EngineErrorCode;
@@ -87,5 +93,62 @@ export function isEngineInfo(value: unknown): value is EngineInfo {
     typeof value['arch'] === 'string' &&
     typeof value['threads'] === 'number' &&
     typeof value['debug'] === 'boolean'
+  );
+}
+
+/** The steps of a job that report progress (crates/stackwerk-pipeline). */
+export type JobStage = 'import' | 'order' | 'align' | 'fuse' | 'compose';
+
+/** An event of a long-running job. */
+export type JobEvent =
+  | {
+      readonly type: 'progress';
+      readonly stage: JobStage;
+      readonly done: number;
+      readonly total: number;
+    }
+  | { readonly type: 'result'; readonly result: unknown }
+  | { readonly type: 'error'; readonly error: EngineErrorBody };
+
+/** Window → engine host: start a job. */
+export interface JobStartMessage {
+  readonly type: 'job.start';
+  readonly job: number;
+  readonly method: string;
+  readonly params?: unknown;
+}
+
+/** Window → engine host: cancel a job. */
+export interface JobCancelMessage {
+  readonly type: 'job.cancel';
+  readonly job: number;
+}
+
+/** Engine host → window: an event of a job. */
+export interface JobEventMessage {
+  readonly type: 'job.event';
+  readonly job: number;
+  readonly event: JobEvent;
+}
+
+export function isJobStartMessage(value: unknown): value is JobStartMessage {
+  return (
+    isRecord(value) &&
+    value['type'] === 'job.start' &&
+    typeof value['job'] === 'number' &&
+    typeof value['method'] === 'string'
+  );
+}
+
+export function isJobCancelMessage(value: unknown): value is JobCancelMessage {
+  return isRecord(value) && value['type'] === 'job.cancel' && typeof value['job'] === 'number';
+}
+
+export function isJobEventMessage(value: unknown): value is JobEventMessage {
+  return (
+    isRecord(value) &&
+    value['type'] === 'job.event' &&
+    typeof value['job'] === 'number' &&
+    isRecord(value['event'])
   );
 }

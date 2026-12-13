@@ -8,12 +8,14 @@
 
 pub mod export;
 pub mod import;
+pub mod jobs;
 pub mod load;
 pub mod observer;
 pub mod stack;
 
 pub use export::{ExportRequest, export, export_depth, preview};
 pub use import::{FrameInfo, expand, import, is_supported};
+pub use jobs::{Jobs, base64};
 pub use load::load;
 pub use observer::{Observer, Silent, Stage};
 pub use stack::{StackRequest, StackResult, align, method_name, stack};

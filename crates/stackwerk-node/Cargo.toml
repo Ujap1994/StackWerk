@@ -18,6 +18,7 @@ doctest = false
 
 [dependencies]
 stackwerk-core.workspace = true
+stackwerk-pipeline.workspace = true
 napi.workspace = true
 napi-derive.workspace = true
 

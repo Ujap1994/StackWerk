@@ -7,7 +7,12 @@ import { handleRequest, startHost, type HostMessagePort, type NativeEngine } fro
 const INFO = { name: 'E', version: '1', os: 'linux', arch: 'x86_64', threads: 2, debug: false };
 
 function fakeEngine(dispatch: (request: string) => string = () => '{"result":1}'): NativeEngine {
-  return { dispatch: vi.fn(dispatch) };
+  return {
+    dispatch: vi.fn(dispatch),
+    jobStart: vi.fn(() => 5),
+    jobPoll: vi.fn(() => '{"events":[{"type":"result","result":1}],"done":true}'),
+    jobCancel: vi.fn(() => true),
+  };
 }
 
 function infoEngine(): NativeEngine {
@@ -69,19 +74,50 @@ function fakeParent() {
 
 function fakePort() {
   let handler: ((event: { data: unknown }) => void) | null = null;
+  let closed: (() => void) | null = null;
   return {
     postMessage: vi.fn(),
     start: vi.fn(),
-    on: (_event: 'message', listener: (event: { data: unknown }) => void) => {
-      handler = listener;
+    on: (event: 'message' | 'close', listener: (event: { data: unknown }) => void) => {
+      if (event === 'close') {
+        closed = listener as () => void;
+      } else {
+        handler = listener;
+      }
     },
     receive: (data: unknown) => {
       handler?.({ data });
+    },
+    close: () => {
+      closed?.();
     },
   };
 }
 
 describe('startHost', () => {
+  it('runs jobs for a port and cancels them when it closes', () => {
+    vi.useFakeTimers();
+    const parent = fakeParent();
+    const jobStart = vi.fn(() => 5);
+    const jobCancel = vi.fn(() => true);
+    const engine: NativeEngine = { ...infoEngine(), jobStart, jobCancel };
+    startHost(parent.port, () => engine, vi.fn());
+    const port = fakePort();
+    parent.deliver({ type: 'connect' }, [port]);
+    port.receive({ type: 'job.start', job: 1, method: 'stack.import', params: { paths: [] } });
+    expect(jobStart).toHaveBeenCalledWith('{"method":"stack.import","params":{"paths":[]}}');
+    vi.advanceTimersByTime(100);
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'job.event',
+      job: 1,
+      event: { type: 'result', result: 1 },
+    });
+    port.receive({ type: 'job.start', job: 2, method: 'stack.render' });
+    port.close();
+    expect(jobCancel).toHaveBeenCalledWith(5);
+    vi.useRealTimers();
+  });
+
   it('reports ready and serves connected ports', () => {
     const parent = fakeParent();
     const exit = vi.fn();
