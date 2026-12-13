@@ -1031,6 +1031,7 @@ dependencies = [
  "stackwerk-align",
  "stackwerk-color",
  "stackwerk-core",
+ "stackwerk-fuse",
  "stackwerk-io",
  "stackwerk-lab",
  "tempfile",
@@ -1056,6 +1057,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "stackwerk-fuse"
+version = "0.3.0"
+dependencies = [
+ "rayon",
+ "stackwerk-align",
+ "stackwerk-core",
+ "stackwerk-lab",
 ]
 
 [[package]]

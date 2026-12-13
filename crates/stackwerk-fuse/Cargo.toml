@@ -1,0 +1,21 @@
+[package]
+name = "stackwerk-fuse"
+description = "Fusion engines of StackWerk: focus measures, depth map, pyramid and weighted fusion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+stackwerk-align.workspace = true
+stackwerk-core.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+stackwerk-lab.workspace = true
+
+[lints]
+workspace = true

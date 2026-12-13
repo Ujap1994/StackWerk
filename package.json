@@ -31,7 +31,7 @@
     "format": "prettier --write . && cargo fmt --all",
     "test": "npm run test:rust && npm run test:scripts && npm run test:unit",
     "test:rust": "cargo test --workspace",
-    "test:quality": "cargo test -p stackwerk-align --test accuracy",
+    "test:quality": "cargo test -p stackwerk-align --test accuracy && cargo test -p stackwerk-fuse --test quality --test focus_selection",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\" \"tools/**/*.test.mjs\"",
     "test:unit": "npm run test -w @stackwerk/desktop",
     "test:e2e": "npm run test:e2e -w @stackwerk/desktop",
