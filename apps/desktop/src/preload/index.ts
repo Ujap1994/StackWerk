@@ -3,7 +3,7 @@
  * Preload script: the only bridge between the sandboxed UI and the main
  * process. It exposes a small, typed API as `window.stackwerk` and nothing else.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 
 import {
   ENGINE_PORT_MESSAGE,
@@ -41,6 +41,15 @@ export const api: StackWerkApi = {
     get: () => ipcRenderer.invoke(IPC.settingsGet) as Promise<SettingsSnapshot>,
     set: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch) as Promise<SettingsSnapshot>,
     onChanged: (listener) => subscribe(IPC.settingsChanged, listener),
+  },
+  files: {
+    open: (kind) => ipcRenderer.invoke(IPC.filesOpen, kind) as Promise<string[]>,
+    saveAs: (defaultPath, extension) =>
+      ipcRenderer.invoke(IPC.filesSaveAs, defaultPath, extension) as Promise<string | null>,
+    pathFor: (file) => webUtils.getPathForFile(file),
+  },
+  log: (level, message) => {
+    ipcRenderer.send(IPC.logWrite, level, message);
   },
   engine: {
     status: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<EngineStatus>,

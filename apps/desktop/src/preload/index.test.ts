@@ -40,20 +40,27 @@ describe('preload', () => {
     await api.settings.get();
     await api.settings.set({ language: 'de' });
     await api.engine.status();
+    await api.files.open('folder');
+    await api.files.saveAs('/x/result.tif', 'tif');
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
       [IPC.appInfo],
       [IPC.settingsGet],
       [IPC.settingsSet, { language: 'de' }],
       [IPC.engineStatus],
+      [IPC.filesOpen, 'folder'],
+      [IPC.filesSaveAs, '/x/result.tif', 'tif'],
     ]);
     api.app.openExternal('https://github.com/Ujap1994/StackWerk');
     api.engine.requestPort();
     api.engine.crashForTest();
+    api.log('warn', 'careful');
     expect(electron.ipcRenderer.send.mock.calls).toEqual([
       [IPC.openExternal, 'https://github.com/Ujap1994/StackWerk'],
       [IPC.engineRequestPort],
       [IPC.testCrashEngine],
+      [IPC.logWrite, 'warn', 'careful'],
     ]);
+    expect(api.files.pathFor({} as File)).toBe('/dropped/file.tif');
   });
 
   it('subscribes to main-process events and unsubscribes', () => {

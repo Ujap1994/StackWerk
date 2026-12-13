@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isMenuAction } from './api';
+import { isMenuAction, isLogLevel, isOpenKind, isSaveExtension } from './api';
 import { isProjectUrl, LINKS } from './links';
 
 describe('menu actions', () => {
@@ -22,5 +22,15 @@ describe('project links', () => {
     expect(isProjectUrl('https://github.com/Ujap1994/StackWerkEvil')).toBe(false);
     expect(isProjectUrl('https://example.com/')).toBe(false);
     expect(isProjectUrl('file:///etc/passwd')).toBe(false);
+  });
+
+  it('validates file and log arguments', () => {
+    expect(isOpenKind('files')).toBe(true);
+    expect(isOpenKind('folder')).toBe(true);
+    expect(isOpenKind('x')).toBe(false);
+    expect(isSaveExtension('tif')).toBe(true);
+    expect(isSaveExtension('exe')).toBe(false);
+    expect(isLogLevel('warn')).toBe(true);
+    expect(isLogLevel('debug')).toBe(false);
   });
 });

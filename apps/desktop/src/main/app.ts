@@ -2,7 +2,15 @@ import { join } from 'node:path';
 
 import { app, ipcMain, Menu, type BrowserWindow, type IpcMainEvent } from 'electron';
 
-import { IPC, type AppInfo, type MenuAction, type SettingsSnapshot } from '@shared/api';
+import {
+  IPC,
+  isLogLevel,
+  isOpenKind,
+  isSaveExtension,
+  type AppInfo,
+  type MenuAction,
+  type SettingsSnapshot,
+} from '@shared/api';
 import {
   createTranslator,
   effectiveLanguage,
@@ -12,6 +20,8 @@ import {
 import { parseSettingsPatch, type SettingsPatch } from '@shared/settings';
 
 import { EngineManager } from './engine';
+import { openFrames, saveAs } from './files';
+import { Log } from './log';
 import { buildMenuTemplate } from './menu';
 import {
   devServerUrl,
@@ -143,6 +153,20 @@ export function startApp(): void {
   });
   listen(IPC.openExternal, (_event, url) => {
     openExternalSafely(url);
+  });
+  const log = new Log(app.getPath('logs'));
+  handle(IPC.filesOpen, (kind) =>
+    isOpenKind(kind) && mainWindow !== null ? openFrames(mainWindow, kind) : [],
+  );
+  handle(IPC.filesSaveAs, (defaultPath, extension) =>
+    typeof defaultPath === 'string' && isSaveExtension(extension) && mainWindow !== null
+      ? saveAs(mainWindow, defaultPath, extension)
+      : null,
+  );
+  listen(IPC.logWrite, (_event, level, message) => {
+    if (isLogLevel(level) && typeof message === 'string') {
+      log.write(level, message);
+    }
   });
   if (testHooks) {
     listen(IPC.testCrashEngine, () => {

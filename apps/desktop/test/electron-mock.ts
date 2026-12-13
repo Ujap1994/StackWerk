@@ -131,6 +131,15 @@ export const protocol = { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() 
 export const net = { fetch: vi.fn() };
 export const shell = { openExternal: vi.fn(() => Promise.resolve()) };
 export const contextBridge = { exposeInMainWorld: vi.fn() };
+export const dialog = {
+  showOpenDialog: vi.fn((..._args: unknown[]) =>
+    Promise.resolve({ canceled: true, filePaths: [] as string[] }),
+  ),
+  showSaveDialog: vi.fn((..._args: unknown[]) =>
+    Promise.resolve({ canceled: true, filePath: undefined as string | undefined }),
+  ),
+};
+export const webUtils = { getPathForFile: vi.fn((..._args: unknown[]) => '/dropped/file.tif') };
 
 /** Fresh fakes for the next test. */
 export function resetElectron(): void {
@@ -152,4 +161,7 @@ export function resetElectron(): void {
     fake.mockClear();
   }
   net.fetch.mockReset();
+  dialog.showOpenDialog.mockClear();
+  dialog.showSaveDialog.mockClear();
+  webUtils.getPathForFile.mockClear();
 }

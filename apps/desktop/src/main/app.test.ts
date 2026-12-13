@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -127,6 +127,36 @@ describe('startApp', () => {
     startApp();
     expect(invoke(IPC.settingsGet)).toMatchObject({ systemLanguage: 'de' });
     expect(electron.ipcMain.listeners.has(IPC.testCrashEngine)).toBe(true);
+  });
+
+  it('opens and saves files only with a window and valid arguments', async () => {
+    startApp();
+    expect(invoke(IPC.filesOpen, 'files')).toEqual([]);
+    expect(invoke(IPC.filesSaveAs, '/a.tif', 'tif')).toBeNull();
+    await startReady();
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: ['/a.tif'],
+    });
+    await expect(invoke(IPC.filesOpen, 'files')).resolves.toEqual(['/a.tif']);
+    expect(invoke(IPC.filesOpen, 'nothing')).toEqual([]);
+    electron.dialog.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: '/r.png' });
+    await expect(invoke(IPC.filesSaveAs, '/r.png', 'png')).resolves.toBe('/r.png');
+    expect(invoke(IPC.filesSaveAs, 3, 'png')).toBeNull();
+    expect(invoke(IPC.filesSaveAs, '/r.exe', 'exe')).toBeNull();
+  });
+
+  it('writes valid log lines from our UI', () => {
+    const profile = mkdtempSync(join(tmpdir(), 'stackwerk-logs-'));
+    electron.app.getPath.mockReturnValue(profile);
+    startApp();
+    sendFrom(TRUSTED, IPC.logWrite, 'error', 'render failed');
+    sendFrom(TRUSTED, IPC.logWrite, 'debug', 'ignored');
+    sendFrom(TRUSTED, IPC.logWrite, 'info', 42);
+    const text = readFileSync(join(profile, 'stackwerk.log'), 'utf8');
+    expect(text).toContain('ERROR render failed');
+    expect(text).not.toContain('ignored');
+    expect(text.trim().split('\n')).toHaveLength(1);
   });
 
   it('starts the engine, the menu and the window when ready', async () => {

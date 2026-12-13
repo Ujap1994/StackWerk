@@ -7,6 +7,8 @@ import {
   type MenuAction,
   type SettingsSnapshot,
   type StackWerkApi,
+  type OpenKind,
+  type SaveExtension,
 } from '@shared/api';
 import type { EngineInfo, EngineStatus } from '@shared/engine';
 import { effectiveLanguage, type Language } from '@shared/i18n';
@@ -43,7 +45,13 @@ type Listener<T> = (value: T) => void;
 
 /** A fake `window.stackwerk`. */
 export function fakeApi(
-  options: { settings?: Partial<Settings>; system?: Language; status?: EngineStatus } = {},
+  options: {
+    settings?: Partial<Settings>;
+    system?: Language;
+    status?: EngineStatus;
+    open?: string[];
+    saveAs?: string | null;
+  } = {},
 ) {
   const system = options.system ?? 'en';
   let settings: Settings = { language: 'en', disclaimerAcknowledged: true, ...options.settings };
@@ -78,6 +86,14 @@ export function fakeApi(
       }),
       onChanged: subscribe(changed),
     },
+    files: {
+      open: vi.fn((_kind: OpenKind) => Promise.resolve(options.open ?? [])),
+      saveAs: vi.fn((_path: string, _extension: SaveExtension) =>
+        Promise.resolve(options.saveAs ?? null),
+      ),
+      pathFor: vi.fn((file: File) => `/dropped/${file.name}`),
+    },
+    log: vi.fn(),
     engine: {
       status: vi.fn(() => Promise.resolve(currentStatus)),
       onStatus: subscribe(statuses),
