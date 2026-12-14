@@ -1261,7 +1261,14 @@ describe('Workspace', () => {
     reply('pyramid', 1, []);
     await screen.findByText('Result · 100 × 80 px');
     fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
-    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
+    // No quick preview: the full render follows.
+    await waitFor(() => {
+      expect(ctx.lastOf('stack.preview')).toBeDefined();
+    });
+    ctx.reply(
+      { type: 'error', error: { code: 'invalidRequest', message: 'none' } },
+      ctx.lastOf('stack.preview').job,
+    );
     await waitFor(() => {
       expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'weighted' });
     });
