@@ -65,6 +65,8 @@ export interface AppInfo {
   readonly platform: string;
   readonly arch: string;
   readonly packaged: boolean;
+  /** The computer's memory in bytes. */
+  readonly memory: number;
   /** `true` when automated tests enabled the test hooks. */
   readonly testHooks: boolean;
 }

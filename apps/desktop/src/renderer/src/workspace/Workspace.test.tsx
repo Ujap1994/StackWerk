@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeApi, fakeTarget, FakePort } from '../../../../test/fake-renderer';
 import { EngineClient } from '../engine-client';
 import { createI18n } from '../i18n';
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings';
+
 import { Workspace } from './Workspace';
 
 interface JobMessage {
@@ -15,7 +17,7 @@ interface JobMessage {
   params?: Record<string, unknown>;
 }
 
-function setup(options: Parameters<typeof fakeApi>[0] = {}) {
+function setup(options: Parameters<typeof fakeApi>[0] = {}, settings: Partial<Settings> = {}) {
   const fake = fakeApi(options);
   const client = new EngineClient(fakeTarget().target);
   const port = new FakePort(() => undefined);
@@ -25,6 +27,7 @@ function setup(options: Parameters<typeof fakeApi>[0] = {}) {
       <Workspace
         api={fake.api}
         client={client}
+        settings={{ ...DEFAULT_SETTINGS, ...settings }}
         welcome={(actions) => <div data-testid="welcome">{actions}</div>}
       />
     </I18nextProvider>,
@@ -53,8 +56,8 @@ const FRAMES = ['a.tif', 'b.tif', 'c.tif'].map((name) => ({
   thumbnail: 'data:image/jpeg;base64,AA',
 }));
 
-async function imported(open: string[] = ['/s']) {
-  const ctx = setup({ open });
+async function imported(open: string[] = ['/s'], settings: Partial<Settings> = {}) {
+  const ctx = setup({ open }, settings);
   fireEvent.click(screen.getByTestId('open-folder'));
   await waitFor(() => {
     expect(ctx.jobs()).toHaveLength(1);
@@ -239,6 +242,40 @@ describe('Workspace', () => {
     });
     expect(screen.getByTestId('export')).toBeEnabled();
     expect(screen.getByLabelText(/Weighted/)).toBeChecked();
+  });
+
+  it('follows the settings: memory, scratch folder and export choices', async () => {
+    const ctx = await imported(['/s'], {
+      memoryGb: 6,
+      scratchFolder: '/scratch',
+      exportDefaults: { extension: 'png', depth: 8, colorSpace: 'prophoto', stripPersonal: true },
+    });
+    fireEvent.click(screen.getByTestId('render'));
+    expect(ctx.last().params).toMatchObject({
+      memoryBudget: 6 * 2 ** 30,
+      scratchFolder: '/scratch',
+    });
+    ctx.reply({
+      type: 'result',
+      result: { width: 100, height: 80, method: 'pyramid', preview: 'data:p', frames: [] },
+    });
+    fireEvent.click(await screen.findByTestId('export'));
+    const dialog = screen.getByTestId('export-dialog');
+    expect(within(dialog).getByTestId('export-format')).toHaveValue('png');
+    expect(within(dialog).getByTestId('export-depth')).toHaveValue('8');
+    expect(within(dialog).getByTestId('export-color')).toHaveValue('prophoto');
+    fireEvent.change(within(dialog).getByTestId('export-format'), { target: { value: 'tif' } });
+    vi.mocked(ctx.fake.api.files.saveAs).mockResolvedValueOnce('/out/r.tif');
+    fireEvent.click(within(dialog).getByTestId('export-choose'));
+    await waitFor(() => {
+      expect(ctx.lastOf('stack.export')).toBeDefined();
+    });
+    ctx.reply({ type: 'result', result: { path: '/out/r.tif' } }, ctx.lastOf('stack.export').job);
+    await waitFor(() => {
+      expect(ctx.fake.api.settings.set).toHaveBeenCalledWith({
+        exportDefaults: { extension: 'tif', depth: 8, colorSpace: 'prophoto', stripPersonal: true },
+      });
+    });
   });
 
   it('cannot render without included frames', async () => {

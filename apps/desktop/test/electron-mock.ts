@@ -121,7 +121,7 @@ export let ipcMain = createIpcMain();
 export let session = createSession();
 export let ipcRenderer = createIpcRenderer();
 export const BrowserWindow = FakeBrowserWindow;
-export const nativeTheme = { shouldUseDarkColors: false };
+export const nativeTheme = { shouldUseDarkColors: false, themeSource: 'system' };
 export const Menu = {
   setApplicationMenu: vi.fn(),
   buildFromTemplate: vi.fn((template: unknown[]) => ({ template })),
@@ -149,6 +149,7 @@ export function resetElectron(): void {
   ipcRenderer = createIpcRenderer();
   FakeBrowserWindow.instances = [];
   nativeTheme.shouldUseDarkColors = false;
+  nativeTheme.themeSource = 'system';
   for (const fake of [
     Menu.setApplicationMenu,
     Menu.buildFromTemplate,

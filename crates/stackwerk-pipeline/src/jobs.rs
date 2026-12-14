@@ -136,7 +136,19 @@ struct Rendered {
 /// its frames.
 struct Current {
     rendered: Mutex<Rendered>,
-    cache: Arc<FrameCache>,
+    cache: Mutex<Arc<FrameCache>>,
+}
+
+impl Current {
+    /// The frame cache, in `folder` when one is given (a new cache when the
+    /// folder changes).
+    fn cache_in(&self, folder: Option<&str>) -> Arc<FrameCache> {
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(folder) = folder.map(Path::new).filter(|f| *f != cache.parent()) {
+            *cache = Arc::new(FrameCache::new(folder, 0));
+        }
+        Arc::clone(&cache)
+    }
 }
 
 /// Whether two requests stack the same frames the same way (so alignment
@@ -160,7 +172,7 @@ impl Default for Jobs {
             next: AtomicU32::default(),
             current: Arc::new(Current {
                 rendered: Mutex::default(),
-                cache: Arc::new(FrameCache::new(&std::env::temp_dir(), 0)),
+                cache: Mutex::new(Arc::new(FrameCache::new(&std::env::temp_dir(), 0))),
             }),
         }
     }
@@ -381,8 +393,10 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
             .unwrap_or(DEFAULT_MEMORY_BUDGET),
         proxies: true,
         known_alignment: None,
-        cache: Some(Arc::clone(&current.cache)),
+        cache: None,
     };
+    let cache = current.cache_in(params["scratchFolder"].as_str());
+    request.cache = Some(Arc::clone(&cache));
     {
         // The last result is replaced: its memory is freed now. The same
         // frames keep their alignment and proxies.
@@ -400,11 +414,9 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
             request.proxies = false;
         } else {
             *rendered = Rendered::default();
-            current.cache.clear();
+            cache.clear();
         }
-        current
-            .cache
-            .set_limit(FrameCache::limit_for(&request.inputs));
+        cache.set_limit(FrameCache::limit_for(&request.inputs));
     }
     let mut result = stack(&request, job)?;
     let value = json!({

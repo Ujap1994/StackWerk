@@ -48,4 +48,4 @@ What works in this version:
 
 - [Install StackWerk](./installation) on your computer.
 - Take the [tour of the main window](./getting-started).
-- Choose your [language](./settings).
+- Choose your [language, appearance and more](./settings).

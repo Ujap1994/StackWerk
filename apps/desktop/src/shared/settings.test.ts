@@ -4,16 +4,56 @@ import { DEFAULT_SETTINGS, parseSettingsPatch, settingsFrom } from './settings';
 
 describe('settings', () => {
   it('reads valid values', () => {
-    expect(parseSettingsPatch({ language: 'de', disclaimerAcknowledged: true })).toEqual({
-      language: 'de',
-      disclaimerAcknowledged: true,
-    });
+    expect(
+      parseSettingsPatch({
+        language: 'de',
+        theme: 'light',
+        accent: 'violet',
+        disclaimerAcknowledged: true,
+      }),
+    ).toEqual({ language: 'de', theme: 'light', accent: 'violet', disclaimerAcknowledged: true });
   });
 
   it('drops unknown keys and invalid values', () => {
-    expect(parseSettingsPatch({ language: 'fr', disclaimerAcknowledged: 'yes', extra: 1 })).toEqual(
-      {},
-    );
+    expect(
+      parseSettingsPatch({
+        language: 'fr',
+        theme: 'sepia',
+        accent: 'mauve',
+        disclaimerAcknowledged: 'yes',
+        extra: 1,
+      }),
+    ).toEqual({});
+  });
+
+  it('reads memory, scratch folder and export defaults', () => {
+    const defaults = {
+      extension: 'png',
+      depth: 8,
+      colorSpace: 'display-p3',
+      stripPersonal: true,
+    } as const;
+    expect(
+      parseSettingsPatch({ memoryGb: 6, scratchFolder: '/scratch', exportDefaults: defaults }),
+    ).toEqual({ memoryGb: 6, scratchFolder: '/scratch', exportDefaults: defaults });
+    expect(parseSettingsPatch({ memoryGb: null, scratchFolder: null })).toEqual({
+      memoryGb: null,
+      scratchFolder: null,
+    });
+    for (const bad of [
+      { memoryGb: 0.5 },
+      { memoryGb: 999 },
+      { memoryGb: '4' },
+      { scratchFolder: '' },
+      { scratchFolder: 3 },
+      { exportDefaults: { ...defaults, extension: 'bmp' } },
+      { exportDefaults: { ...defaults, depth: 12 } },
+      { exportDefaults: { ...defaults, colorSpace: 'cmyk' } },
+      { exportDefaults: { ...defaults, stripPersonal: 'no' } },
+      { exportDefaults: 'tif' },
+    ]) {
+      expect(parseSettingsPatch(bad)).toEqual({});
+    }
   });
 
   it.each([null, 'text', 42, ['de']])('ignores %j', (value) => {
@@ -22,6 +62,7 @@ describe('settings', () => {
 
   it('fills missing values with defaults', () => {
     expect(settingsFrom(null)).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS).toMatchObject({ theme: 'dark', accent: 'amber' });
     expect(settingsFrom({ language: 'en' })).toEqual({ ...DEFAULT_SETTINGS, language: 'en' });
   });
 });

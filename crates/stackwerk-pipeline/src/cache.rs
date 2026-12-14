@@ -30,6 +30,7 @@ const MAGIC: &[u8; 5] = b"SWFC1";
 /// Decoded frames on disk.
 #[derive(Debug)]
 pub struct FrameCache {
+    parent: PathBuf,
     dir: PathBuf,
     /// The size limit and the bytes in use.
     space: Mutex<(u64, u64)>,
@@ -56,6 +57,7 @@ impl FrameCache {
         }
         let own = format!("{process}{}", NEXT.fetch_add(1, Ordering::Relaxed));
         Self {
+            parent: parent.to_path_buf(),
             dir: parent.join(own),
             space: Mutex::new((limit, 0)),
         }
@@ -70,6 +72,12 @@ impl FrameCache {
             .filter_map(|path| fs::metadata(path).ok())
             .map(|meta| meta.len())
             .sum::<u64>()
+    }
+
+    /// The folder the cache's directory is in.
+    #[must_use]
+    pub fn parent(&self) -> &Path {
+        &self.parent
     }
 
     /// Changes the size limit (frames already stored stay).
@@ -530,6 +538,7 @@ mod tests {
         let _third = FrameCache::new(parent.path(), 0);
         assert!(sibling.dir.exists());
         assert_ne!(sibling, cache);
+        assert_eq!(sibling.parent(), parent.path());
         assert_eq!(
             FrameCache::limit_for(&[file.clone(), file.clone()]),
             4 * fs::metadata(&file).unwrap().len()

@@ -57,7 +57,7 @@ export const de: Translation = {
       'Focus-Stack importieren, ausrichten, zu einem scharfen Bild verrechnen, retuschieren und exportieren.',
     previewTitle: 'Vorabversion',
     preview:
-      'Import, Ausrichtung und Verrechnung funktionieren; Retusche, Stapelverarbeitung und Tempo folgen in den nächsten Versionen.',
+      'Import, Ausrichtung, Verrechnung und schnelle Vorschauen funktionieren; eine verfeinerte Oberfläche, Retusche und Stapelverarbeitung folgen in den nächsten Versionen.',
     roadmap: 'Was als Nächstes kommt',
     steps: {
       import: 'Importieren',
@@ -113,6 +113,22 @@ export const de: Translation = {
     language: 'Sprache',
     languageHint: 'Die Oberfläche wechselt sofort, ohne Neustart.',
     system: 'Systemstandard ({{language}})',
+    theme: 'Darstellung',
+    themes: { dark: 'Dunkel', light: 'Hell', system: 'System' },
+    memory: 'Arbeitsspeicher fürs Stacken',
+    memoryAuto: 'Automatisch ({{size}} GB)',
+    memoryCustom: 'Eigener Wert',
+    memoryUnit: 'GB',
+    memoryHint:
+      'Automatisch nutzt ein Viertel des Arbeitsspeichers. Mit mehr Speicher liest StackWerk Bilder im Voraus; das Ergebnis bleibt gleich.',
+    scratch: 'Arbeitsordner',
+    scratchDefault: 'Temporärer Ordner des Systems',
+    scratchChoose: 'Auswählen…',
+    scratchReset: 'Standard verwenden',
+    scratchHint:
+      'Enthält decodierte Bilder, während du arbeitest, höchstens doppelt so viel wie die Bilder selbst; StackWerk räumt ihn von selbst auf.',
+    accent: 'Akzentfarbe',
+    accents: { amber: 'Bernstein', blue: 'Blau', green: 'Grün', violet: 'Violett', rose: 'Rosé' },
     close: 'Schließen',
   },
   disclaimer: {

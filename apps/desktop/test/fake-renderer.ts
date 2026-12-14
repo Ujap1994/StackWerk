@@ -12,7 +12,7 @@ import {
 } from '@shared/api';
 import type { EngineInfo, EngineStatus } from '@shared/engine';
 import { effectiveLanguage, type Language } from '@shared/i18n';
-import type { Settings } from '@shared/settings';
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings';
 
 import type { MessageTarget } from '../src/renderer/src/engine-client';
 
@@ -25,6 +25,7 @@ export const APP_INFO: AppInfo = {
   platform: 'linux',
   arch: 'x64',
   packaged: true,
+  memory: 16 * 2 ** 30,
   testHooks: false,
 };
 
@@ -54,7 +55,12 @@ export function fakeApi(
   } = {},
 ) {
   const system = options.system ?? 'en';
-  let settings: Settings = { language: 'en', disclaimerAcknowledged: true, ...options.settings };
+  let settings: Settings = {
+    ...DEFAULT_SETTINGS,
+    language: 'en',
+    disclaimerAcknowledged: true,
+    ...options.settings,
+  };
   const snapshot = (): SettingsSnapshot => ({
     settings,
     language: effectiveLanguage(settings.language, system),

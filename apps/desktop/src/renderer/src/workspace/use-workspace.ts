@@ -19,14 +19,9 @@ import {
   type WorkspaceState,
 } from './model';
 
-export const COLOR_SPACES = [
-  'srgb',
-  'display-p3',
-  'adobe-rgb-compatible',
-  'prophoto',
-  'linear-rec2020',
-] as const;
-export type ColorSpaceName = (typeof COLOR_SPACES)[number];
+import type { ColorSpaceName, Settings } from '@shared/settings';
+
+export { COLOR_SPACES, type ColorSpaceName } from '@shared/settings';
 
 export interface ExportOptions {
   readonly extension: SaveExtension;
@@ -86,7 +81,21 @@ function baseName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 }
 
-export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace {
+/** The engine parameters the settings ask for (memory budget, scratch folder). */
+function engineParams(settings: Settings): Record<string, unknown> {
+  return {
+    ...(settings.memoryGb === null
+      ? {}
+      : { memoryBudget: Math.round(settings.memoryGb * 2 ** 30) }),
+    ...(settings.scratchFolder === null ? {} : { scratchFolder: settings.scratchFolder }),
+  };
+}
+
+export function useWorkspace(
+  api: StackWerkApi,
+  client: EngineClient,
+  settings: Settings,
+): Workspace {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const runningRef = useRef<EngineJob | null>(null);
@@ -151,7 +160,13 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
     async (fusion: FusionChoice = state.fusion) => {
       const paths = includedPaths(state);
       dispatch({ type: 'renderStarted' });
-      const params = { paths, order: 'given', ...fusionParams(fusion), previewSize: 2048 };
+      const params = {
+        paths,
+        order: 'given',
+        ...fusionParams(fusion),
+        ...engineParams(settings),
+        previewSize: 2048,
+      };
       const reply = (await run('stack.render', params, (progress) => {
         dispatch({ type: 'renderProgress', progress });
       })) as RenderReply | undefined;
@@ -171,7 +186,7 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
         dispatch({ type: 'rendered', result });
       }
     },
-    [run, state],
+    [run, settings, state],
   );
 
   const chooseFusion = useCallback(
@@ -233,6 +248,11 @@ export function useWorkspace(api: StackWerkApi, client: EngineClient): Workspace
         ...(depthMapPath === undefined ? {} : { depthMapPath }),
       });
       if (reply !== undefined) {
+        // The next export starts with these choices.
+        const { extension, depth, colorSpace, stripPersonal } = options;
+        void api.settings.set({
+          exportDefaults: { extension, depth, colorSpace, stripPersonal },
+        });
         api.log('info', `exported ${path}`);
         dispatch({ type: 'notice', message: t('export.saved', { path }) });
       }

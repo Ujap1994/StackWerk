@@ -6,6 +6,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IPC } from '@shared/api';
+import { DEFAULT_SETTINGS } from '@shared/settings';
 
 import * as electron from '../../test/electron-mock';
 
@@ -101,6 +102,7 @@ describe('startApp', () => {
       packaged: false,
       testHooks: false,
     });
+    expect((invoke(IPC.appInfo) as { memory: number }).memory).toBeGreaterThan(0);
     sendFrom(UNTRUSTED, IPC.openExternal, 'https://github.com/Ujap1994/StackWerk');
     expect(electron.shell.openExternal).not.toHaveBeenCalled();
     sendFrom(TRUSTED, IPC.openExternal, 'https://github.com/Ujap1994/StackWerk');
@@ -111,7 +113,7 @@ describe('startApp', () => {
     electron.app.getPreferredSystemLanguages.mockReturnValue(['de-DE']);
     startApp();
     expect(invoke(IPC.settingsGet)).toEqual({
-      settings: { language: 'system', disclaimerAcknowledged: false },
+      settings: DEFAULT_SETTINGS,
       language: 'de',
       systemLanguage: 'de',
     });
@@ -119,6 +121,15 @@ describe('startApp', () => {
       settings: { language: 'en' },
       language: 'en',
     });
+  });
+
+  it('applies the theme setting to the whole app', () => {
+    startApp();
+    expect(electron.nativeTheme.themeSource).toBe('dark');
+    invoke(IPC.settingsSet, { theme: 'light' });
+    expect(electron.nativeTheme.themeSource).toBe('light');
+    invoke(IPC.settingsSet, { accent: 'blue' });
+    expect(electron.nativeTheme.themeSource).toBe('light');
   });
 
   it('uses the system languages of the test hook', () => {

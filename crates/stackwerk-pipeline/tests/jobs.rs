@@ -146,13 +146,22 @@ fn previews_other_settings_and_keeps_the_alignment() {
         preview(json!({ "method": "weighted" }))["error"]["code"],
         "invalidRequest"
     );
+    // Frames are cached in the chosen scratch folder.
+    let scratch = tempfile::tempdir().unwrap();
     let render = |paths: &[String]| {
         outcome(
             &jobs,
-            &json!({ "method": "stack.render", "params": { "paths": paths, "method": "pyramid", "previewSize": 64 } }),
+            &json!({ "method": "stack.render", "params": { "paths": paths, "method": "pyramid", "previewSize": 64, "scratchFolder": scratch.path() } }),
         )
     };
     let first = render(&files);
+    let cached: Vec<String> = std::fs::read_dir(scratch.path())
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(cached.len(), 1);
+    assert!(cached[0].starts_with("stackwerk-frames-"), "{cached:?}");
     let width = first["result"]["width"].as_u64().unwrap();
     for method in ["weighted", "depthmap", "pyramid"] {
         let shown = preview(json!({ "method": method, "previewSize": 64 }));

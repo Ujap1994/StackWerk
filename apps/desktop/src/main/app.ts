@@ -1,6 +1,7 @@
+import { totalmem } from 'node:os';
 import { join } from 'node:path';
 
-import { app, ipcMain, Menu, type BrowserWindow, type IpcMainEvent } from 'electron';
+import { app, ipcMain, Menu, nativeTheme, type BrowserWindow, type IpcMainEvent } from 'electron';
 
 import {
   IPC,
@@ -61,6 +62,9 @@ export function startApp(): void {
   registerAppScheme();
 
   const store = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
+  // The theme setting drives native dialogs, the window background and the
+  // interface's `prefers-color-scheme`.
+  nativeTheme.themeSource = store.get().theme;
   const isTrusted = createSenderCheck(devUrl);
   let mainWindow: BrowserWindow | null = null;
 
@@ -107,7 +111,7 @@ export function startApp(): void {
   };
 
   const applySettings = (patch: SettingsPatch): SettingsSnapshot => {
-    store.update(patch);
+    nativeTheme.themeSource = store.update(patch).theme;
     refreshMenu();
     const current = snapshot();
     send(IPC.settingsChanged, current);
@@ -123,6 +127,7 @@ export function startApp(): void {
     platform: process.platform,
     arch: process.arch,
     packaged: app.isPackaged,
+    memory: totalmem(),
     testHooks,
   });
 

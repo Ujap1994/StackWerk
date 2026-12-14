@@ -1,4 +1,4 @@
-# Settings and language
+# Settings
 
 Open the settings with the gear button in the header, with
 <kbd>Ctrl</kbd>+<kbd>,</kbd> (<kbd>⌘</kbd>+<kbd>,</kbd> on macOS), or from the
@@ -20,6 +20,40 @@ StackWerk speaks **English** and **German**. Choose one of:
 The whole interface switches immediately, including the native menu; there is
 no need to restart. The same choice is also available in the menu under
 **View → Language**.
+
+## Appearance
+
+StackWerk is **dark** by default, which keeps your eyes on the photo. Choose
+**Light**, or **System** to follow the appearance of your operating system.
+Native dialogs and the window frame follow the same choice.
+
+The **accent color** colors buttons, selections and highlights: amber (the
+default), blue, green, violet or rose. Every accent keeps text readable in
+both appearances (WCAG AA contrast). If your system asks for reduced motion,
+StackWerk shows no animations.
+
+## Memory for stacking
+
+How much memory StackWerk may use while it stacks. **Automatic** uses a
+quarter of your computer's memory (4 GB on a computer with 16 GB). With
+**Custom** you set the number of gigabytes yourself. More memory lets
+StackWerk read the next frames while it works on the current one, which makes
+stacking faster; the result is the same with any setting. A stack of 60
+frames of 33 megapixels runs within 4 GB.
+
+## Scratch folder
+
+While you work, StackWerk keeps the decoded frames of the current stack on
+disk, so that rendering another method does not decode the RAW files again.
+It uses at most twice the size of your frames and removes the files by itself
+when you load other frames or close StackWerk. By default they go to the
+system's temporary folder; **Choose…** puts them on another drive (for
+example a fast external SSD), **Use default** goes back.
+
+## Export choices
+
+The export dialog starts with the format, bit depth, color space and metadata
+choice of your last export.
 
 ## Where settings are stored
 

@@ -504,7 +504,7 @@ Goal: meet the budgets in §6 with bounded memory on any stack size.
 
 Goal: a modern, fluid, self-explanatory interface.
 
-- [ ] Design system: tokens, dark (default) and light theme, accent color,
+- [x] Design system: tokens, dark (default) and light theme, accent color,
       typography, motion; consistent icons.
 - [ ] Layout: resizable panels; filmstrip with a per-frame sharpness curve;
       contribution overlay that shows which frame is used where.
@@ -518,7 +518,7 @@ Goal: a modern, fluid, self-explanatory interface.
 - [ ] Onboarding: first-start tour and a built-in synthetic demo stack.
 - [ ] Accessibility: full keyboard operation, screen-reader labels, WCAG AA
       contrast, reduced motion.
-- [ ] Settings: language, theme, memory budget, scratch folder,
+- [x] Settings: language, theme, memory budget, scratch folder,
       export defaults.
 - [ ] ✋ Usability review with the maintainer.
 

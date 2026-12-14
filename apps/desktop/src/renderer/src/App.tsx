@@ -42,6 +42,15 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
     }
   }, [i18n, language]);
 
+  // The accent color applies to the whole document (the theme follows the
+  // operating system's color scheme, which the main process sets).
+  const accent = snapshot?.settings.accent;
+  useEffect(() => {
+    if (accent !== undefined) {
+      document.documentElement.dataset['accent'] = accent;
+    }
+  }, [accent]);
+
   if (snapshot === null) {
     return <div className="loading" data-testid="loading" />;
   }
@@ -66,6 +75,7 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
       <Workspace
         api={api}
         client={client}
+        settings={snapshot.settings}
         welcome={(actions) => (
           <Welcome
             engine={engine}
@@ -90,8 +100,17 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
       <SettingsDialog
         open={active === 'settings'}
         snapshot={snapshot}
-        onLanguage={(value) => {
-          void api.settings.set({ language: value }).then(setSnapshot);
+        memory={appInfo?.memory ?? 0}
+        onChange={(patch) => {
+          void api.settings.set(patch).then(setSnapshot);
+        }}
+        onChooseFolder={() => {
+          void api.files.open('folder').then(async (paths) => {
+            const [folder] = paths;
+            if (folder !== undefined) {
+              setSnapshot(await api.settings.set({ scratchFolder: folder }));
+            }
+          });
         }}
         onClose={close}
       />

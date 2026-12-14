@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Appearance settings: dark (now the default), light or the system's
+  appearance, and an accent color (amber, blue, green, violet or rose).
+- Settings for the memory StackWerk may use while stacking (automatic: a
+  quarter of the computer's memory) and the folder for its scratch files.
+- The export dialog starts with the choices of the last export.
+
+### Changed
+
+- A type scale and motion tokens for the whole interface; no animations when
+  the system asks for reduced motion.
+
 ## [0.6.0] - 2026-12-13
 
 Faster and leaner stacking with unchanged results: the 60-frame,

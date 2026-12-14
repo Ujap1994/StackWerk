@@ -55,7 +55,7 @@ export const en = {
       'Import a focus stack, align it, fuse it into one sharp image, retouch it and export it.',
     previewTitle: 'Pre-release',
     preview:
-      'Import, alignment and fusion work; retouching, batch processing and speed come in the next releases.',
+      'Import, alignment, fusion and quick previews work; a refined interface, retouching and batch processing come in the next releases.',
     roadmap: 'See what is coming',
     steps: {
       import: 'Import',
@@ -111,6 +111,22 @@ export const en = {
     language: 'Language',
     languageHint: 'The interface switches immediately; no restart needed.',
     system: 'System default ({{language}})',
+    theme: 'Appearance',
+    themes: { dark: 'Dark', light: 'Light', system: 'System' },
+    memory: 'Memory for stacking',
+    memoryAuto: 'Automatic ({{size}} GB)',
+    memoryCustom: 'Custom',
+    memoryUnit: 'GB',
+    memoryHint:
+      'Automatic uses a quarter of the memory. More memory lets StackWerk read frames ahead; the result stays the same.',
+    scratch: 'Scratch folder',
+    scratchDefault: 'System temporary folder',
+    scratchChoose: 'Choose…',
+    scratchReset: 'Use default',
+    scratchHint:
+      'Holds decoded frames while you work, at most twice the size of the frames; StackWerk removes them by itself.',
+    accent: 'Accent color',
+    accents: { amber: 'Amber', blue: 'Blue', green: 'Green', violet: 'Violet', rose: 'Rose' },
     close: 'Close',
   },
   disclaimer: {

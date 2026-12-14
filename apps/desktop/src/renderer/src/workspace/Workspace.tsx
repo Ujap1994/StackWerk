@@ -2,6 +2,7 @@ import { useState, type DragEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { StackWerkApi } from '@shared/api';
+import type { Settings } from '@shared/settings';
 
 import type { EngineClient } from '../engine-client';
 import { ExportDialog } from './ExportDialog';
@@ -15,14 +16,16 @@ import { Viewer } from './Viewer';
 export function Workspace({
   api,
   client,
+  settings,
   welcome,
 }: {
   api: StackWerkApi;
   client: EngineClient;
+  settings: Settings;
   welcome: (actions: ReactElement) => ReactElement;
 }): ReactElement {
   const { t } = useTranslation();
-  const workspace = useWorkspace(api, client);
+  const workspace = useWorkspace(api, client, settings);
   const { state, dispatch } = workspace;
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -155,6 +158,7 @@ export function Workspace({
       <ExportDialog
         open={exporting}
         hasDepthMap={state.result?.method === 'depthmap'}
+        defaults={settings.exportDefaults}
         onExport={(options) => {
           setExporting(false);
           void workspace.exportResult(options);

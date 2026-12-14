@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SAVE_EXTENSIONS, type SaveExtension } from '@shared/api';
+import type { ExportDefaults } from '@shared/settings';
 
 import { Modal } from '../components/Modal';
 import { COLOR_SPACES, type ColorSpaceName, type ExportOptions } from './use-workspace';
@@ -26,19 +27,22 @@ const DEPTHS: Record<SaveExtension, readonly [8 | 16 | 32, ...(8 | 16 | 32)[]]> 
 export function ExportDialog({
   open,
   hasDepthMap,
+  defaults,
   onExport,
   onClose,
 }: {
   open: boolean;
   hasDepthMap: boolean;
+  /** The first choices (those of the last export). */
+  defaults: ExportDefaults;
   onExport: (options: ExportOptions) => void;
   onClose: () => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const [extension, setExtension] = useState<SaveExtension>('tif');
-  const [depth, setDepth] = useState<8 | 16 | 32>(16);
-  const [colorSpace, setColorSpace] = useState<ColorSpaceName>('srgb');
-  const [stripPersonal, setStripPersonal] = useState(false);
+  const [extension, setExtension] = useState<SaveExtension>(defaults.extension);
+  const [depth, setDepth] = useState<8 | 16 | 32>(defaults.depth);
+  const [colorSpace, setColorSpace] = useState<ColorSpaceName>(defaults.colorSpace);
+  const [stripPersonal, setStripPersonal] = useState(defaults.stripPersonal);
   const [depthMap, setDepthMap] = useState(false);
   const depths = DEPTHS[extension];
   const bits = depths.includes(depth) ? depth : depths[0];

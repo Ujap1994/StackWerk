@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { LINKS } from '@shared/links';
 
@@ -163,6 +163,59 @@ describe('App', () => {
     expect(await screen.findByText('Welcome to StackWerk')).toBeInTheDocument();
     await user.click(screen.getByTestId('settings-close'));
     expect(screen.getByTestId('settings')).not.toHaveAttribute('open');
+  });
+
+  it('chooses the theme and the accent color', async () => {
+    const { api, user } = renderApp();
+    await screen.findByTestId('welcome');
+    expect(document.documentElement.dataset['accent']).toBe('amber');
+    await user.click(screen.getByTestId('open-settings'));
+    expect(screen.getByTestId('theme-dark')).toBeChecked();
+    await user.click(screen.getByTestId('theme-light'));
+    expect(api.settings.set).toHaveBeenCalledWith({ theme: 'light' });
+    await user.click(screen.getByLabelText('Violet'));
+    expect(api.settings.set).toHaveBeenCalledWith({ accent: 'violet' });
+    await waitFor(() => {
+      expect(document.documentElement.dataset['accent']).toBe('violet');
+    });
+    expect(screen.getByTestId('accent-violet')).toBeChecked();
+  });
+
+  it('sets the memory budget and the scratch folder', async () => {
+    const { api, user } = renderApp({ open: ['/scratch'] });
+    await screen.findByTestId('welcome');
+    await user.click(screen.getByTestId('open-settings'));
+    // A quarter of the fake computer's 16 GB.
+    expect(screen.getByText('Automatic (4 GB)')).toBeInTheDocument();
+    expect(screen.queryByTestId('memory-gb')).toBeNull();
+    await user.click(screen.getByTestId('memory-custom'));
+    expect(api.settings.set).toHaveBeenLastCalledWith({ memoryGb: 4 });
+    const input = await screen.findByTestId('memory-gb');
+    fireEvent.change(input, { target: { value: '0' } });
+    fireEvent.change(input, { target: { value: '999' } });
+    expect(api.settings.set).toHaveBeenLastCalledWith({ memoryGb: 4 });
+    fireEvent.change(input, { target: { value: '6' } });
+    expect(api.settings.set).toHaveBeenLastCalledWith({ memoryGb: 6 });
+    await user.click(screen.getByTestId('memory-auto'));
+    expect(api.settings.set).toHaveBeenLastCalledWith({ memoryGb: null });
+
+    expect(screen.getByTestId('scratch-folder')).toHaveTextContent('System temporary folder');
+    expect(screen.getByTestId('scratch-reset')).toBeDisabled();
+    await user.click(screen.getByTestId('scratch-choose'));
+    expect(api.files.open).toHaveBeenCalledWith('folder');
+    await waitFor(() => {
+      expect(screen.getByTestId('scratch-folder')).toHaveTextContent('/scratch');
+    });
+    await user.click(screen.getByTestId('scratch-reset'));
+    expect(api.settings.set).toHaveBeenLastCalledWith({ scratchFolder: null });
+    // A cancelled folder dialog changes nothing.
+    vi.mocked(api.files.open).mockResolvedValueOnce([]);
+    const calls = vi.mocked(api.settings.set).mock.calls.length;
+    await user.click(screen.getByTestId('scratch-choose'));
+    await waitFor(() => {
+      expect(api.files.open).toHaveBeenCalledTimes(2);
+    });
+    expect(api.settings.set).toHaveBeenCalledTimes(calls);
   });
 
   it('opens the roadmap from the welcome screen', async () => {
