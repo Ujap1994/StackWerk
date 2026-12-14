@@ -9,6 +9,7 @@
 pub mod cache;
 pub mod demo;
 pub mod export;
+pub mod history;
 pub mod import;
 pub mod jobs;
 pub mod load;
@@ -21,6 +22,7 @@ pub mod view;
 pub use cache::FrameCache;
 pub use demo::write_demo_stack;
 pub use export::{ExportRequest, export, export_depth, preview};
+pub use history::{HISTORY_LIMIT, History};
 pub use import::{FrameInfo, expand, import, is_supported};
 pub use jobs::{Jobs, base64};
 pub use load::load;

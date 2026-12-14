@@ -11,13 +11,14 @@ import {
   fusionParams,
   includedPaths,
   INITIAL_STATE,
+  METHODS,
   reduce,
   sameFusion,
   type Action,
   type Frame,
   type FusionChoice,
+  type KeptResult,
   type Method,
-  type RenderResult,
   type WorkspaceState,
 } from './model';
 
@@ -43,6 +44,8 @@ export interface Tile {
 
 /** How a tile is made. */
 export interface TileOptions {
+  /** The result (the engine's newest without). */
+  readonly id: number | null;
   /** PNG for pixel-accurate views, else JPEG. */
   readonly lossless: boolean;
   /** Clipped highlights in red and clipped shadows in blue. */
@@ -53,7 +56,12 @@ export interface Workspace {
   readonly state: WorkspaceState;
   readonly dispatch: Dispatch<Action>;
   readonly importPaths: (paths: readonly string[]) => Promise<void>;
-  readonly render: (fusion?: FusionChoice) => Promise<void>;
+  /** Renders the included frames; true when a result arrived. */
+  readonly render: (fusion?: FusionChoice) => Promise<boolean>;
+  /** Renders every method one after the other (until one does not finish). */
+  readonly renderAll: () => Promise<void>;
+  /** Removes a result from the history (and the engine). */
+  readonly forget: (ids: readonly number[]) => void;
   /** Changes the fusion choice; after a result, previews it and renders it again. */
   readonly chooseFusion: (action: FusionAction) => void;
   readonly cancel: () => void;
@@ -66,10 +74,10 @@ export interface Workspace {
     maxSize: number,
     options: TileOptions,
   ) => Promise<Tile>;
-  /** The histogram of the full result. */
-  readonly loadHistogram: () => Promise<HistogramData>;
-  /** Where each frame is in best focus in the result of these fusion settings. */
-  readonly loadDepth: (fusion: FusionChoice) => Promise<DepthMap>;
+  /** The histogram of a full result. */
+  readonly loadHistogram: (id: number | null) => Promise<HistogramData>;
+  /** Where each frame is in best focus in a result with these fusion settings. */
+  readonly loadDepth: (fusion: FusionChoice, id: number | null) => Promise<DepthMap>;
 }
 
 type ImportedFrame = Omit<Frame, 'included'>;
@@ -89,6 +97,9 @@ interface RenderReply {
   readonly method: Method;
   readonly preview: string;
   readonly frames: readonly { readonly index: number; readonly flags: readonly string[] }[];
+  /** The result's id and the ids the engine keeps. */
+  readonly id: number;
+  readonly kept: readonly number[];
 }
 
 /** The name of a path's last segment. */
@@ -190,7 +201,10 @@ export function useWorkspace(
         const flagged = reply.frames
           .filter((f) => f.flags.length > 0)
           .map((f) => baseName(paths[f.index] ?? ''));
-        const result: RenderResult = {
+        const result: KeptResult = {
+          id: reply.id,
+          paths,
+          time: Date.now(),
           width: reply.width,
           height: reply.height,
           method: reply.method,
@@ -199,10 +213,35 @@ export function useWorkspace(
           fusion,
           full: true,
         };
-        dispatch({ type: 'rendered', result });
+        dispatch({ type: 'rendered', result, kept: reply.kept });
+        return true;
       }
+      return false;
     },
     [run, settings, state],
+  );
+
+  // The frames cannot change while rendering, so each render can start
+  // from the state this one started with.
+  const renderAll = useCallback(async () => {
+    for (const method of METHODS) {
+      dispatch({ type: 'method', method });
+      if (!(await render({ preset: null, method }))) {
+        return;
+      }
+    }
+  }, [render]);
+
+  const forget = useCallback(
+    (ids: readonly number[]) => {
+      void client
+        .startJob('result.forget', { ids })
+        .result.then((reply) => {
+          dispatch({ type: 'forgotten', kept: (reply as { kept: number[] }).kept });
+        })
+        .catch(() => undefined);
+    },
+    [client],
   );
 
   const chooseFusion = useCallback(
@@ -233,7 +272,15 @@ export function useWorkspace(
         if (reply !== undefined) {
           dispatch({
             type: 'previewed',
-            result: { ...reply, flagged: shown.flagged, fusion, full: false },
+            result: {
+              ...reply,
+              id: null,
+              paths: shown.paths,
+              time: Date.now(),
+              flagged: shown.flagged,
+              fusion,
+              full: false,
+            },
           });
         }
         await render(fusion);
@@ -257,6 +304,7 @@ export function useWorkspace(
         ? path.replace(/(\.[^./\\]+)?$/, '-depth.png')
         : undefined;
       const reply = await run('stack.export', {
+        id: state.result?.id,
         path,
         depth: options.depth,
         colorSpace: options.colorSpace,
@@ -273,7 +321,7 @@ export function useWorkspace(
         dispatch({ type: 'notice', message: t('export.saved', { path }) });
       }
     },
-    [api, run, state.frames, t],
+    [api, run, state.frames, state.result, t],
   );
 
   const loadTile = useCallback(
@@ -291,14 +339,15 @@ export function useWorkspace(
   );
 
   const loadHistogram = useCallback(
-    async () => (await client.startJob('result.histogram', {}).result) as HistogramData,
+    async (id: number | null) =>
+      (await client.startJob('result.histogram', { id }).result) as HistogramData,
     [client],
   );
 
   const loadDepth = useCallback(
-    async (fusion: FusionChoice) =>
+    async (fusion: FusionChoice, id: number | null) =>
       decodeDepth(
-        (await client.startJob('result.depth', { ...fusionParams(fusion), maxSize: 1024 })
+        (await client.startJob('result.depth', { ...fusionParams(fusion), id, maxSize: 1024 })
           .result) as DepthReply,
       ),
     [client],
@@ -309,6 +358,8 @@ export function useWorkspace(
     dispatch,
     importPaths,
     render,
+    renderAll,
+    forget,
     chooseFusion,
     cancel,
     exportResult,

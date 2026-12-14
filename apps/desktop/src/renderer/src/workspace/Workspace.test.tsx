@@ -138,7 +138,7 @@ describe('Workspace', () => {
   it('renders with progress, cancellation, failures and flags', async () => {
     const ctx = await imported();
     fireEvent.change(screen.getByTestId('preset'), { target: { value: 'minerals' } });
-    expect(screen.getByLabelText(/Depth Map/)).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Depth Map/ })).toBeChecked();
     fireEvent.change(screen.getByTestId('preset'), { target: { value: 'custom' } });
     fireEvent.click(screen.getByTestId('render'));
     expect(ctx.last()).toMatchObject({
@@ -155,7 +155,7 @@ describe('Workspace', () => {
     });
     expect(screen.queryByTestId('banner')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText(/Weighted/));
+    fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
     fireEvent.click(screen.getByTestId('render'));
     expect(ctx.last().params).not.toHaveProperty('preset');
     ctx.reply({ type: 'error', error: { code: 'failed', message: 'boom' } });
@@ -176,6 +176,8 @@ describe('Workspace', () => {
         height: 80,
         method: 'weighted',
         preview: 'data:p',
+        id: 99,
+        kept: [],
         frames: [
           { index: 1, flags: ['Jump'] },
           { index: 7, flags: ['Failed'] },
@@ -193,7 +195,15 @@ describe('Workspace', () => {
     expect(screen.getByTestId('preset')).toBeDisabled();
     const full = (method: string, preview: string) => ({
       type: 'result',
-      result: { width: 100, height: 80, method, preview, frames: [{ index: 2, flags: ['Jump'] }] },
+      result: {
+        width: 100,
+        height: 80,
+        method,
+        preview,
+        id: 1,
+        kept: [],
+        frames: [{ index: 2, flags: ['Jump'] }],
+      },
     });
     ctx.reply(full('pyramid', 'data:full'));
     await screen.findByTestId('flagged');
@@ -204,7 +214,7 @@ describe('Workspace', () => {
     expect(ctx.jobs().filter((j) => j.method === 'stack.preview')).toHaveLength(0);
 
     // A new method: a preview first, then the full render.
-    fireEvent.click(screen.getByLabelText(/Weighted/));
+    fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
     expect(ctx.last()).toMatchObject({
       method: 'stack.preview',
       params: { method: 'weighted', previewSize: 2048 },
@@ -223,10 +233,10 @@ describe('Workspace', () => {
     // The choice stays open while the full render runs; another choice
     // cancels it, and a preview that comes too late is ignored.
     const running = ctx.last().job;
-    fireEvent.click(screen.getByLabelText(/Depth Map/));
+    fireEvent.click(screen.getByRole('radio', { name: /Depth Map/ }));
     expect(ctx.port.sent).toContainEqual({ type: 'job.cancel', job: running });
     const stale = ctx.last().job;
-    fireEvent.click(screen.getByLabelText(/Pyramid/));
+    fireEvent.click(screen.getByRole('radio', { name: /Pyramid/ }));
     const latest = ctx.last().job;
     ctx.reply(
       { type: 'result', result: { width: 1, height: 1, method: 'depthmap', preview: 'x' } },
@@ -245,7 +255,7 @@ describe('Workspace', () => {
     expect(screen.queryByTestId('banner')).toBeNull();
     const pyramid = ctx.last().job;
     // Another choice replaces this render, which then finishes anyway.
-    fireEvent.click(screen.getByLabelText(/Weighted/));
+    fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
     ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
     await waitFor(() => {
       expect(ctx.last().method).toBe('stack.render');
@@ -257,7 +267,7 @@ describe('Workspace', () => {
       expect(screen.queryByTestId('preview-note')).toBeNull();
     });
     expect(screen.getByTestId('export')).toBeEnabled();
-    expect(screen.getByLabelText(/Weighted/)).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Weighted/ })).toBeChecked();
   });
 
   it('follows the settings: memory, scratch folder and export choices', async () => {
@@ -273,7 +283,15 @@ describe('Workspace', () => {
     });
     ctx.reply({
       type: 'result',
-      result: { width: 100, height: 80, method: 'pyramid', preview: 'data:p', frames: [] },
+      result: {
+        width: 100,
+        height: 80,
+        method: 'pyramid',
+        preview: 'data:p',
+        id: 2,
+        kept: [],
+        frames: [],
+      },
     });
     fireEvent.click(await screen.findByTestId('export'));
     const dialog = screen.getByTestId('export-dialog');
@@ -308,7 +326,15 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByTestId('render'));
     ctx.reply({
       type: 'result',
-      result: { width: 100, height: 80, method: 'depthmap', preview: 'data:p', frames: [] },
+      result: {
+        width: 100,
+        height: 80,
+        method: 'depthmap',
+        preview: 'data:p',
+        id: 3,
+        kept: [],
+        frames: [],
+      },
     });
     fireEvent.click(await screen.findByTestId('export'));
     const dialog = screen.getByTestId('export-dialog');
@@ -333,6 +359,7 @@ describe('Workspace', () => {
     });
     expect(ctx.fake.api.files.saveAs).toHaveBeenCalledWith('/s/a-stacked.tif', 'tif');
     expect(ctx.lastOf('stack.export').params).toEqual({
+      id: 3,
       path: '/out/r.tif',
       depth: 16,
       colorSpace: 'display-p3',
@@ -386,7 +413,15 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByTestId('render'));
     ctx.reply({
       type: 'result',
-      result: { width: 4000, height: 3000, method: 'pyramid', preview: 'data:p', frames: [] },
+      result: {
+        width: 4000,
+        height: 3000,
+        method: 'pyramid',
+        preview: 'data:p',
+        id: 4,
+        kept: [],
+        frames: [],
+      },
     });
     await screen.findByText('Result · 4000 × 3000 px');
     await waitFor(() => {
@@ -514,7 +549,7 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByTestId('render'));
     const result = (preview: string) => ({
       type: 'result',
-      result: { width: 300, height: 200, method: 'pyramid', preview, frames: [] },
+      result: { width: 300, height: 200, method: 'pyramid', preview, id: 5, kept: [], frames: [] },
     });
     ctx.reply(result('data:p'));
     await screen.findByText('Result · 300 × 200 px');
@@ -525,7 +560,12 @@ describe('Workspace', () => {
     await waitFor(() => {
       expect(ctx.last().method).toBe('result.depth');
     });
-    expect(ctx.last().params).toEqual({ method: 'pyramid', preset: 'insects', maxSize: 1024 });
+    expect(ctx.last().params).toEqual({
+      method: 'pyramid',
+      preset: 'insects',
+      id: 5,
+      maxSize: 1024,
+    });
     const legend = screen.getByTestId('contribution-legend');
     expect(legend).toHaveTextContent('Measuring…');
     expect(legend).toHaveTextContent('Frame 1');
@@ -609,7 +649,7 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByTestId('render'));
     const result = (preview: string) => ({
       type: 'result',
-      result: { width: 300, height: 200, method: 'pyramid', preview, frames: [] },
+      result: { width: 300, height: 200, method: 'pyramid', preview, id: 6, kept: [], frames: [] },
     });
     ctx.reply(result('data:p'));
     await waitFor(() => {
@@ -673,5 +713,84 @@ describe('Workspace', () => {
       await Promise.resolve();
     });
     expect(screen.queryByTestId('clipped')).toBeNull();
+  });
+
+  it('keeps results to flip between, renders every method and forgets results', async () => {
+    const ctx = await imported();
+    const reply = (method: string, id: number, kept: number[]) => {
+      ctx.reply(
+        {
+          type: 'result',
+          result: {
+            width: 100,
+            height: 80,
+            method,
+            preview: `data:${method}`,
+            id,
+            kept,
+            frames: [],
+          },
+        },
+        ctx.lastOf('stack.render').job,
+      );
+    };
+    const renders = () => ctx.jobs().filter((j) => j.method === 'stack.render');
+    fireEvent.click(screen.getByTestId('render-all'));
+    expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'pyramid' });
+    expect(ctx.lastOf('stack.render').params).not.toHaveProperty('preset');
+    reply('pyramid', 1, []);
+    await waitFor(() => {
+      expect(renders()).toHaveLength(2);
+    });
+    expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'depthmap' });
+    reply('depthmap', 2, [1]);
+    await waitFor(() => {
+      expect(renders()).toHaveLength(3);
+    });
+    reply('weighted', 3, [1, 2]);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('result-entry')).toHaveLength(3);
+    });
+    const entries = () => screen.getAllByTestId('result-entry');
+    // Newest first; the newest is shown.
+    expect(entries().map((e) => e.textContent)).toEqual([
+      expect.stringMatching(/^Weighted3 frames · /),
+      expect.stringMatching(/^Depth Map3 frames · /),
+      expect.stringMatching(/^Pyramid3 frames · /),
+    ]);
+    expect(entries()[0]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(entries()[2]!);
+    expect(entries()[2]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('viewer-image')).toHaveAttribute('src', 'data:pyramid');
+
+    // Removing a result; the engine says which are kept.
+    fireEvent.click(screen.getByLabelText('Remove Depth Map'));
+    await waitFor(() => {
+      expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [2] } });
+    });
+    ctx.reply({ type: 'result', result: { kept: [1, 3] } });
+    await waitFor(() => {
+      expect(entries()).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByLabelText('Remove Weighted'));
+    ctx.reply({ type: 'error', error: { code: 'failed', message: 'x' } });
+    expect(entries()).toHaveLength(2);
+
+    // Rendering every method stops when a render does not finish.
+    fireEvent.click(screen.getByTestId('render-all'));
+    const count = renders().length;
+    ctx.reply(
+      { type: 'error', error: { code: 'cancelled', message: 'cancelled' } },
+      ctx.lastOf('stack.render').job,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('render-all')).toBeEnabled();
+    });
+    expect(renders()).toHaveLength(count);
+
+    // Clearing the frames frees the results in the engine too.
+    fireEvent.click(screen.getByText('Clear'));
+    expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [1, 3] } });
+    expect(screen.getByTestId('welcome')).toBeInTheDocument();
   });
 });

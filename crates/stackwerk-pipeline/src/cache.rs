@@ -4,7 +4,9 @@
 //! is one of them (RAW files decode to such values), otherwise as 32-bit
 //! floats. The cache keeps to a size limit and removes its directory when it
 //! is dropped; directories left behind by a crashed process are removed when
-//! the next one starts.
+//! the next one starts. Results of the session are stored in the same
+//! directory and format, outside of the frame limit, and stay when the
+//! frames are cleared.
 
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -88,13 +90,52 @@ impl FrameCache {
             .0 = limit;
     }
 
-    /// Removes every stored frame.
+    /// Removes every stored frame (stored results stay).
     pub fn clear(&self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path
+                .extension()
+                .is_some_and(|e| e == "frame" || e == "part")
+            {
+                let _ = fs::remove_file(path);
+            }
+        }
         self.space
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .1 = 0;
+    }
+
+    /// The file of a stored result.
+    fn result_file(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.result"))
+    }
+
+    /// Stores a result image with its source information as `name`, without
+    /// loss and outside of the frame limit; false if it cannot be written.
+    #[must_use]
+    pub fn store(&self, name: &str, image: &Image, info: &SourceInfo) -> bool {
+        let integer = exact(image);
+        write_file(
+            &self.dir,
+            &self.result_file(name),
+            &header(image, info, integer),
+            image,
+            integer,
+        )
+        .is_ok()
+    }
+
+    /// A stored result, if it is there and intact.
+    #[must_use]
+    pub fn fetch(&self, name: &str) -> Option<(Image, SourceInfo)> {
+        Self::get(&self.result_file(name))
+    }
+
+    /// Removes a stored result.
+    pub fn discard(&self, name: &str) {
+        let _ = fs::remove_file(self.result_file(name));
     }
 
     /// The file of a frame: from its path, size, time of change and the
@@ -140,18 +181,7 @@ impl FrameCache {
             }
             space.1 += size;
         }
-        let partial = file.with_extension("part");
-        let written = fs::create_dir_all(&self.dir)
-            .and_then(|()| fs::File::create(&partial))
-            .and_then(|file| {
-                let mut out = BufWriter::new(file);
-                out.write_all(&header)?;
-                write_samples(&mut out, image, integer)?;
-                out.flush()
-            })
-            .and_then(|()| fs::rename(&partial, file));
-        if written.is_err() {
-            let _ = fs::remove_file(&partial);
+        if write_file(&self.dir, file, &header, image, integer).is_err() {
             self.space
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -162,8 +192,34 @@ impl FrameCache {
 
 impl Drop for FrameCache {
     fn drop(&mut self) {
-        self.clear();
+        let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Writes a header and the samples of `image` to `file` in `dir` (created if
+/// needed), through a partial file that is renamed when complete; nothing is
+/// left behind on failure.
+fn write_file(
+    dir: &Path,
+    file: &Path,
+    header: &[u8],
+    image: &Image,
+    integer: bool,
+) -> std::io::Result<()> {
+    let partial = file.with_extension("part");
+    let written = fs::create_dir_all(dir)
+        .and_then(|()| fs::File::create(&partial))
+        .and_then(|out| {
+            let mut out = BufWriter::new(out);
+            out.write_all(header)?;
+            write_samples(&mut out, image, integer)?;
+            out.flush()
+        })
+        .and_then(|()| fs::rename(&partial, file));
+    if written.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    written
 }
 
 /// Loads a frame through `cache` when there is one: a stored copy if there is
@@ -569,5 +625,29 @@ mod tests {
         load_cached(&file, options, Some(&cache)).unwrap();
         drop(cache);
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn stores_results_beside_the_frames() {
+        let parent = tempfile::tempdir().unwrap();
+        let cache = FrameCache::new(parent.path(), 0);
+        let image = Image::from_planes(2, 1, vec![vec![0.25, 1.5]; 3]).unwrap();
+        let source = info(Format::Raw, true);
+        assert!(cache.store("result-1", &image, &source));
+        assert_eq!(
+            cache.fetch("result-1"),
+            Some((image.clone(), source.clone()))
+        );
+        // Clearing the frames keeps results; discarding removes them.
+        fs::write(cache.dir.join("x.frame"), b"frame").unwrap();
+        cache.clear();
+        assert!(!cache.dir.join("x.frame").exists());
+        assert!(cache.fetch("result-1").is_some());
+        cache.discard("result-1");
+        assert_eq!(cache.fetch("result-1"), None);
+        // A cache in a file cannot store anything.
+        let file = parent.path().join("file");
+        fs::write(&file, b"").unwrap();
+        assert!(!FrameCache::new(&file, 0).store("result-2", &image, &source));
     }
 }

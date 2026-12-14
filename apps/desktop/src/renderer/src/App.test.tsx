@@ -65,7 +65,10 @@ describe('App', () => {
   it('asks for the pre-release notice on first start and remembers it', async () => {
     const { api, user } = renderApp({ settings: { disclaimerAcknowledged: false } });
     const notice = await screen.findByTestId('disclaimer');
-    expect(notice).toHaveAttribute('open');
+    // The dialog opens in an effect after it is rendered.
+    await waitFor(() => {
+      expect(notice).toHaveAttribute('open');
+    });
     expect(within(notice).getByText(/has not reached version 1\.0\.0/u)).toBeInTheDocument();
 
     // It cannot be dismissed with Escape or a click on the backdrop.

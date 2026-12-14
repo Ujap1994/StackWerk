@@ -8,8 +8,8 @@ import {
   INITIAL_STATE,
   reduce,
   relativeTo,
+  resultFrames,
   sameFusion,
-  stackFrames,
   type Action,
   type Frame,
   type WorkspaceState,
@@ -33,6 +33,9 @@ function run(actions: Action[], state: WorkspaceState = INITIAL_STATE): Workspac
 }
 
 const RESULT = {
+  id: 1,
+  paths: ['/stack/a.tif'],
+  time: 0,
   width: 10,
   height: 8,
   method: 'pyramid' as const,
@@ -54,15 +57,16 @@ describe('workspace model', () => {
     expect(state.frames.every((f) => f.included)).toBe(true);
     const again = run(
       [
-        { type: 'rendered', result: RESULT },
+        { type: 'rendered', result: RESULT, kept: [1] },
         { type: 'imported', frames: [frame('a.tif')] },
       ],
       state,
     );
     expect(again.frames).toHaveLength(2);
     expect(again.result).toBe(RESULT);
+    // New frames keep the results: they are made from other frames.
     const more = reduce(again, { type: 'imported', frames: [frame('c.tif')] });
-    expect(more.result).toBeNull();
+    expect(more.result).toBe(RESULT);
     expect(includedPaths(more)).toEqual(['/stack/a.tif', '/stack/b.tif', '/stack/c.tif']);
   });
 
@@ -74,15 +78,21 @@ describe('workspace model', () => {
       progress: { stage: 'fuse', done: 2, total: 4 },
     });
     expect(progressing.rendering?.stage).toBe('fuse');
-    expect(reduce(progressing, { type: 'rendered', result: RESULT }).result).toBe(RESULT);
+    expect(reduce(progressing, { type: 'rendered', result: RESULT, kept: [] }).result).toBe(RESULT);
     // A new render makes the shown result a preview until it is done.
-    const shown = reduce(progressing, { type: 'rendered', result: RESULT });
+    const shown = reduce(progressing, { type: 'rendered', result: RESULT, kept: [] });
+    expect(shown.history).toEqual([RESULT]);
     const again = reduce(shown, { type: 'renderStarted' });
     expect(again.result).toEqual({ ...RESULT, full: false });
-    const preview = { ...RESULT, preview: 'data:q', full: false };
-    expect(reduce(again, { type: 'previewed', result: preview }).result).toBe(preview);
+    // A render that ends without a result shows the kept one in full again.
+    expect(reduce(again, { type: 'cancelled' }).result).toBe(RESULT);
+    expect(reduce(again, { type: 'failed', message: 'x' }).result).toBe(RESULT);
+    const preview = { ...RESULT, id: null, preview: 'data:q', full: false };
+    const previewed = reduce(again, { type: 'previewed', result: preview });
+    expect(previewed.result).toBe(preview);
+    expect(reduce(previewed, { type: 'cancelled' }).result).toBe(preview);
     const failed = reduce(progressing, { type: 'failed', message: 'boom' });
-    expect([failed.rendering, failed.error]).toEqual([null, 'boom']);
+    expect([failed.rendering, failed.error, failed.result]).toEqual([null, 'boom', null]);
     expect(reduce(progressing, { type: 'cancelled' }).rendering).toBeNull();
     const noticed = reduce(failed, { type: 'notice', message: 'saved' });
     expect(noticed.notice).toBe('saved');
@@ -92,13 +102,13 @@ describe('workspace model', () => {
   it('selects, toggles, moves and clears frames', () => {
     const state = run([
       { type: 'imported', frames: [frame('a'), frame('b'), frame('c')] },
-      { type: 'rendered', result: RESULT },
+      { type: 'rendered', result: RESULT, kept: [] },
     ]);
     expect(reduce(state, { type: 'select', index: 9 }).selected).toBe(2);
     expect(reduce(state, { type: 'select', index: -3 }).selected).toBe(0);
     const toggled = reduce(state, { type: 'toggle', index: 1 });
     expect(includedPaths(toggled)).toEqual(['/stack/a', '/stack/c']);
-    expect(toggled.result).toBeNull();
+    expect(toggled.result).toBe(RESULT);
     const moved = reduce(state, { type: 'move', index: 0, by: 1 });
     expect(moved.frames.map((f) => f.name)).toEqual(['b', 'a', 'c']);
     expect(moved.selected).toBe(1);
@@ -149,9 +159,44 @@ describe('workspace model', () => {
     expect(frames.map(relativeTo(frames))).toEqual([1, 0.25, 0.5]);
     const blank = frames.map((f) => ({ ...f, sharpness: 0 }));
     expect(blank.map(relativeTo(blank))).toEqual([0, 0, 0]);
-    expect(stackFrames(frames)).toEqual([
-      { position: 0, name: 'a' },
+    expect(resultFrames(frames, ['/c', '/a', '/gone'])).toEqual([
       { position: 2, name: 'c' },
+      { position: 0, name: 'a' },
+      { position: -1, name: '/gone' },
     ]);
+  });
+
+  it('keeps, shows and forgets results', () => {
+    const second = { ...RESULT, id: 2, preview: 'data:2' };
+    const third = { ...RESULT, id: 3, preview: 'data:3' };
+    const state = run([
+      { type: 'rendered', result: RESULT, kept: [] },
+      { type: 'rendered', result: second, kept: [1] },
+      { type: 'rendered', result: third, kept: [1, 2] },
+    ]);
+    expect(state.history.map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(state.result).toBe(third);
+    // The engine dropped the oldest.
+    expect(reduce(state, { type: 'rendered', result: RESULT, kept: [2, 3] }).history).toEqual([
+      second,
+      third,
+      RESULT,
+    ]);
+    const shown = reduce(state, { type: 'show', id: 1 });
+    expect(shown.result).toBe(RESULT);
+    expect(reduce(state, { type: 'show', id: 9 })).toBe(state);
+    expect(
+      reduce(reduce(state, { type: 'renderStarted' }), { type: 'show', id: 1 }).result,
+    ).toEqual({ ...third, full: false });
+    // Forgetting another result keeps the shown one; forgetting the shown
+    // one shows the newest left, or nothing.
+    expect(reduce(shown, { type: 'forgotten', kept: [1, 3] }).result).toBe(RESULT);
+    expect(reduce(shown, { type: 'forgotten', kept: [2] }).result).toBe(second);
+    expect(reduce(shown, { type: 'forgotten', kept: [] }).result).toBeNull();
+    const preview = reduce(state, {
+      type: 'previewed',
+      result: { ...RESULT, id: null, full: false },
+    });
+    expect(reduce(preview, { type: 'forgotten', kept: [] }).result).toBe(preview.result);
   });
 });

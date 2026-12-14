@@ -15,8 +15,9 @@ use stackwerk_io::{
 };
 use stackwerk_lab::{SceneKind, StackConfig, generate, render};
 use stackwerk_pipeline::{
-    DEFAULT_MEMORY_BUDGET, ExportRequest, FrameCache, Observer, PipelineError, Silent,
-    StackRequest, Stage, align, expand, export, export_depth, import, is_supported, preview, stack,
+    DEFAULT_MEMORY_BUDGET, ExportRequest, FrameCache, HISTORY_LIMIT, History, Observer,
+    PipelineError, Silent, StackRequest, Stage, align, expand, export, export_depth, import,
+    is_supported, preview, stack,
 };
 
 const TIFF: OutputFormat = OutputFormat::Tiff {
@@ -453,4 +454,69 @@ fn previews_and_exports() {
         export(&gray, &request),
         Err(PipelineError::Invalid(_))
     ));
+}
+
+#[test]
+fn keeps_a_history_of_results_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let with_depth = stack(&request(files.clone(), Method::DepthMap, false), &Silent).unwrap();
+    let without = stack(&request(files, Method::Weighted, false), &Silent).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let cache = Arc::new(FrameCache::new(scratch.path(), 0));
+    let mut history = History::default();
+    assert!(history.get(None, &cache).is_none());
+    let first = history.add(with_depth.clone(), 1, &cache);
+    let second = history.add(without.clone(), 2, &cache);
+    assert_eq!(history.ids(), [first, second]);
+    assert_eq!(history.stack_of(first), Some(1));
+    assert_eq!(history.stack_of(99), None);
+    // The newest is in memory; the first comes back from disk, depth and all.
+    let (newest, stack_id) = history.get(None, &cache).unwrap();
+    assert_eq!((&newest.image, stack_id), (&without.image, 2));
+    let (back, _) = history.get(Some(first), &cache).unwrap();
+    assert_eq!(back.image, with_depth.image);
+    assert_eq!(back.depth, with_depth.depth);
+    assert_eq!(back.info, with_depth.info);
+    assert!(back.proxies.is_none());
+    assert!(history.get(Some(99), &cache).is_none());
+    // Only the newest results are kept.
+    for _ in 0..HISTORY_LIMIT {
+        history.add(without.clone(), 2, &cache);
+    }
+    assert_eq!(history.ids().len(), HISTORY_LIMIT);
+    assert!(!history.ids().contains(&first));
+    assert!(history.remove(second + 1));
+    assert!(!history.remove(second + 1));
+    // A result whose files are gone is removed when it is asked for.
+    let oldest = history.ids()[0];
+    let newest = *history.ids().last().unwrap();
+    history.get(Some(newest), &cache).unwrap();
+    for entry in std::fs::read_dir(scratch.path()).unwrap().flatten() {
+        std::fs::remove_dir_all(entry.path()).unwrap();
+    }
+    assert!(history.get(Some(oldest), &cache).is_none());
+    assert!(!history.ids().contains(&oldest));
+    // A result that cannot be stored is dropped when it leaves memory.
+    let file = scratch.path().join("file");
+    std::fs::write(&file, b"").unwrap();
+    let blocked = Arc::new(FrameCache::new(&file, 0));
+    let mut lost = History::default();
+    let id = lost.add(without.clone(), 1, &blocked);
+    lost.unload(&blocked);
+    assert!(lost.get(Some(id), &blocked).is_none());
+    assert_eq!(lost.ids(), [] as [u32; 0]);
+    // The depth map of a result may be lost on its own.
+    let mut partial = History::default();
+    let id = partial.add(with_depth, 1, &cache);
+    partial.unload(&cache);
+    let depth = std::fs::read_dir(scratch.path())
+        .unwrap()
+        .flatten()
+        .filter(|d| d.path().is_dir())
+        .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+        .find(|f| f.file_name().to_string_lossy().contains("depth"))
+        .unwrap();
+    std::fs::remove_file(depth.path()).unwrap();
+    assert!(partial.get(Some(id), &cache).is_none());
 }

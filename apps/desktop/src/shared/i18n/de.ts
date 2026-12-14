@@ -183,6 +183,11 @@ export const de: Translation = {
     loupeHelp: 'Die echten Pixel unter dem Zeiger zeigen',
     loupeZoom: '{{zoom}} %',
   },
+  results: {
+    title: 'Ergebnisse',
+    meta: '{{frames}} Bilder · {{time}}',
+    forget: '{{name}} entfernen',
+  },
   histogram: {
     title: 'Histogramm',
     label: 'Histogramm des Ergebnisses: Rot, Grün, Blau und Helligkeit',
@@ -211,6 +216,9 @@ export const de: Translation = {
       weighted: 'Der natürlichste Look bei weichen Motiven wie Blumen.',
     },
     render: 'Rendern',
+    renderAll: 'Alle Verfahren rendern',
+    renderAllHelp:
+      'Pyramide, Tiefenkarte und Gewichtet nacheinander rendern, um sie zu vergleichen',
     cancel: 'Abbrechen',
     export: 'Exportieren…',
     stages: {

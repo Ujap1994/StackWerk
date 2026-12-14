@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and **Show clipping**, which marks clipped highlights in red and clipped
   shadows in blue, measured on every pixel (new `result.histogram` job and
   `lossless` and `clipping` options for `result.tile`).
+- **Render all methods** and a **Results** list: every render is kept (up to
+  eight, the others stored without loss in the scratch folder) to show,
+  zoom into and export again; results can be removed. Engine jobs about a
+  result take its `id`; new `result.forget` job.
 
 ### Changed
 
@@ -37,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the system asks for reduced motion.
 - Importing reads several frames at the same time (within the memory budget)
   and measures their sharpness.
+- Including, leaving out, reordering or adding frames no longer discards the
+  shown result, and a cancelled or failed render shows the previous result
+  in full again.
 
 ## [0.6.0] - 2026-12-13
 

@@ -43,6 +43,12 @@ export interface FusionChoice {
 }
 
 export interface RenderResult {
+  /** The engine's id of a full result; null for a quick preview. */
+  readonly id: number | null;
+  /** The frames it was made from, in stack order. */
+  readonly paths: readonly string[];
+  /** When it was made (milliseconds since 1970). */
+  readonly time: number;
   readonly width: number;
   readonly height: number;
   readonly method: Method;
@@ -58,12 +64,18 @@ export interface RenderResult {
   readonly full: boolean;
 }
 
+/** A full result the engine keeps. */
+export type KeptResult = RenderResult & { readonly id: number };
+
 export interface WorkspaceState {
   readonly frames: readonly Frame[];
   readonly selected: number;
   readonly importing: Progress | null;
   readonly rendering: Progress | null;
+  /** The result shown in the viewer. */
   readonly result: RenderResult | null;
+  /** The full results the engine keeps, oldest first. */
+  readonly history: readonly KeptResult[];
   readonly fusion: FusionChoice;
   readonly error: string | null;
   readonly notice: string | null;
@@ -75,6 +87,7 @@ export const INITIAL_STATE: WorkspaceState = {
   importing: null,
   rendering: null,
   result: null,
+  history: [],
   fusion: { preset: 'insects', method: 'pyramid' },
   error: null,
   notice: null,
@@ -86,7 +99,7 @@ export type Action =
   | { readonly type: 'imported'; readonly frames: readonly Omit<Frame, 'included'>[] }
   | { readonly type: 'renderStarted' }
   | { readonly type: 'renderProgress'; readonly progress: Progress }
-  | { readonly type: 'rendered'; readonly result: RenderResult }
+  | { readonly type: 'rendered'; readonly result: KeptResult; readonly kept: readonly number[] }
   | { readonly type: 'previewed'; readonly result: RenderResult }
   | { readonly type: 'failed'; readonly message: string }
   | { readonly type: 'cancelled' }
@@ -97,10 +110,26 @@ export type Action =
   | { readonly type: 'clear' }
   | { readonly type: 'preset'; readonly preset: Preset }
   | { readonly type: 'method'; readonly method: Method }
-  | { readonly type: 'dismiss' };
+  | { readonly type: 'dismiss' }
+  | { readonly type: 'show'; readonly id: number }
+  | { readonly type: 'forgotten'; readonly kept: readonly number[] };
 
 function clamp(index: number, length: number): number {
   return Math.max(0, Math.min(index, length - 1));
+}
+
+/** The results whose ids are in `kept`. */
+function keep(history: readonly KeptResult[], kept: readonly number[]): KeptResult[] {
+  return history.filter((r) => kept.includes(r.id));
+}
+
+/**
+ * After a render ends without a result: the shown result can be zoomed and
+ * exported again if the engine still keeps it.
+ */
+function restore(state: WorkspaceState): RenderResult | null {
+  const kept = state.history.find((r) => r.id === state.result?.id);
+  return kept ?? state.result;
 }
 
 export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
@@ -114,9 +143,7 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       const added = action.frames
         .filter((f) => !known.has(f.path))
         .map((f) => ({ ...f, included: true }));
-      // New frames make an older result stale.
-      const result = added.length > 0 ? null : state.result;
-      return { ...state, frames: [...state.frames, ...added], importing: null, result };
+      return { ...state, frames: [...state.frames, ...added], importing: null };
     }
     case 'renderStarted':
       return {
@@ -130,13 +157,24 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
     case 'renderProgress':
       return { ...state, rendering: action.progress };
     case 'rendered':
-      return { ...state, rendering: null, result: action.result };
+      return {
+        ...state,
+        rendering: null,
+        result: action.result,
+        history: [...keep(state.history, action.kept), action.result],
+      };
     case 'previewed':
       return { ...state, result: action.result };
     case 'failed':
-      return { ...state, importing: null, rendering: null, error: action.message };
+      return {
+        ...state,
+        importing: null,
+        rendering: null,
+        result: restore(state),
+        error: action.message,
+      };
     case 'cancelled':
-      return { ...state, importing: null, rendering: null };
+      return { ...state, importing: null, rendering: null, result: restore(state) };
     case 'notice':
       return { ...state, notice: action.message };
     case 'select':
@@ -144,7 +182,6 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
     case 'toggle':
       return {
         ...state,
-        result: null,
         frames: state.frames.map((f, i) =>
           i === action.index ? { ...f, included: !f.included } : f,
         ),
@@ -156,7 +193,7 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       }
       const frames = [...state.frames];
       frames.splice(target, 0, ...frames.splice(action.index, 1));
-      return { ...state, frames, selected: target, result: null };
+      return { ...state, frames, selected: target };
     }
     case 'clear':
       return { ...INITIAL_STATE, fusion: state.fusion };
@@ -166,6 +203,19 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       return { ...state, fusion: { preset: null, method: action.method } };
     case 'dismiss':
       return { ...state, error: null, notice: null };
+    case 'show': {
+      // While a render runs, the engine has no result in memory to show.
+      const shown = state.history.find((r) => r.id === action.id);
+      return shown === undefined || state.rendering !== null ? state : { ...state, result: shown };
+    }
+    case 'forgotten': {
+      const history = keep(state.history, action.kept);
+      const result =
+        state.result?.id === null || history.some((r) => r.id === state.result?.id)
+          ? state.result
+          : (history.at(-1) ?? null);
+      return { ...state, history, result };
+    }
   }
 }
 
@@ -205,9 +255,18 @@ export function relativeTo(frames: readonly Frame[]): (frame: Frame) => number {
   return (frame) => (best > 0 ? frame.sharpness / best : 0);
 }
 
-/** The frames of the stack (the included ones) with their filmstrip positions. */
-export function stackFrames(frames: readonly Frame[]): { position: number; name: string }[] {
-  return frames.flatMap((f, position) => (f.included ? [{ position, name: f.name }] : []));
+/**
+ * The frames a result was made from (its `paths`), with their filmstrip
+ * positions (-1 for a frame no longer in the filmstrip, named by its path).
+ */
+export function resultFrames(
+  frames: readonly Frame[],
+  paths: readonly string[],
+): { position: number; name: string }[] {
+  return paths.map((path) => {
+    const position = frames.findIndex((f) => f.path === path);
+    return { position, name: frames[position]?.name ?? path };
+  });
 }
 
 /** 0..1 for a progress bar (0 while the total is unknown). */

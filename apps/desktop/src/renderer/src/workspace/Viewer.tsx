@@ -163,7 +163,8 @@ export function Viewer({
     }
     let active = true;
     const source = result.preview;
-    loadTile(0, 0, result.width, result.height, 2048, { lossless: false, clipping: true }).then(
+    const options = { id: result.id, lossless: false, clipping: true };
+    loadTile(0, 0, result.width, result.height, 2048, options).then(
       (loaded) => {
         if (active) {
           setMarked({ source, image: loaded.image });
@@ -194,7 +195,7 @@ export function Viewer({
         Math.max(viewport.width, viewport.height) * window.devicePixelRatio,
       );
       // From 100 % on, every pixel is shown as it is (PNG).
-      const options = { lossless: zoom >= 1, clipping };
+      const options = { id: result.id, lossless: zoom >= 1, clipping };
       void loadTile(region.x, region.y, region.width, region.height, maxSize, options)
         .then((loaded) => {
           if (active) {

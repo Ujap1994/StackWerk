@@ -45,8 +45,9 @@ frames of 33 megapixels runs within 4 GB.
 
 While you work, StackWerk keeps the decoded frames of the current stack on
 disk, so that rendering another method does not decode the RAW files again.
-It uses at most twice the size of your frames and removes the files by itself
-when you load other frames or close StackWerk. By default they go to the
+It uses at most twice the size of your frames for them, plus the results you
+keep (up to eight), and removes the files by itself when you load other
+frames (frames only) or close StackWerk (everything). By default they go to the
 system's temporary folder; **Choose…** puts them on another drive (for
 example a fast external SSD), **Use default** goes back.
 

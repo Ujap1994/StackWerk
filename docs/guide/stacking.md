@@ -108,6 +108,27 @@ settings; each choice replaces the one before. The preview cannot be zoomed
 into at full resolution or exported; both work again once the full render is
 done.
 
+### Several methods and the result history
+
+**Render all methods** renders Pyramid, Depth Map and Weighted one after the
+other; the second and third reuse the alignment of the first, so they take
+less time. Every finished render is kept in the **Results** list of the
+**Fusion** panel, newest first, with its method, subject, number of frames
+and time:
+
+- Click a result to show it again. Zooming, the loupe, the histogram and
+  **Export…** then work on that result. Switching is instant in the fitted
+  view; the full-resolution pixels follow within about a second.
+- **✕** removes a result.
+- Results stay when you include, leave out, reorder or add frames, so you can
+  compare a stack with and without a frame. **Clear** removes them with the
+  frames.
+
+StackWerk keeps the result in use in memory and the others without any loss
+in its scratch folder (see [Settings](./settings.md#scratch-folder)); it keeps
+up to eight results and removes the oldest beyond that. The results are
+deleted when you close StackWerk.
+
 ## 5. Look at the result
 
 <img class="screenshot" src="/screenshots/workspace-result.png" alt="The rendered result in the viewer">

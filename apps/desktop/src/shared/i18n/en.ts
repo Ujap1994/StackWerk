@@ -181,6 +181,11 @@ export const en = {
     loupeHelp: 'Show the actual pixels under the pointer',
     loupeZoom: '{{zoom}} %',
   },
+  results: {
+    title: 'Results',
+    meta: '{{frames}} frames · {{time}}',
+    forget: 'Remove {{name}}',
+  },
   histogram: {
     title: 'Histogram',
     label: 'Histogram of the result: red, green, blue and brightness',
@@ -209,6 +214,8 @@ export const en = {
       weighted: 'The most natural look on soft subjects such as flowers.',
     },
     render: 'Render',
+    renderAll: 'Render all methods',
+    renderAllHelp: 'Render Pyramid, Depth Map and Weighted one after the other to compare them',
     cancel: 'Cancel',
     export: 'Export…',
     stages: {

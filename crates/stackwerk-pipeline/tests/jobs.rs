@@ -231,18 +231,6 @@ fn previews_other_settings_and_keeps_the_alignment() {
     };
     assert_eq!(image_data(&again), image_data(&first));
     assert_eq!(preview(json!({}))["result"]["proxy"], true);
-    // Other frames start over.
-    let fewer = render(&files[..2]);
-    assert_eq!(fewer["result"]["frames"].as_array().unwrap().len(), 2);
-    // A cancelled render leaves no full result, but previews still work.
-    let id = jobs.start(
-        &json!({ "method": "stack.render", "params": { "paths": &files[..2] } }).to_string(),
-    );
-    assert!(jobs.cancel(id));
-    finish(&jobs, id);
-    let tile = outcome(&jobs, &json!({ "method": "result.tile", "params": {} }));
-    assert_eq!(tile["error"]["code"], "invalidRequest");
-    assert_eq!(preview(json!({}))["result"]["proxy"], true);
 }
 
 #[test]
@@ -345,4 +333,75 @@ fn demo_stacks() {
         &json!({ "method": "demo.create", "params": { "directory": file.join("sub"), "frames": 2, "width": 64, "height": 64 } }),
     );
     assert_eq!(blocked["error"]["code"], "failed");
+}
+
+#[test]
+fn keeps_every_result_until_it_is_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let jobs = Jobs::new();
+    let render = |paths: &[String]| {
+        outcome(
+            &jobs,
+            &json!({ "method": "stack.render", "params": { "paths": paths, "previewSize": 64 } }),
+        )
+    };
+    let depth = |params: Value| {
+        outcome(
+            &jobs,
+            &json!({ "method": "result.depth", "params": params }),
+        )
+    };
+    let preview = |params: Value| {
+        outcome(
+            &jobs,
+            &json!({ "method": "stack.preview", "params": params }),
+        )
+    };
+    let first = render(&files);
+    let again = render(&files);
+    // Every render is kept under its own id.
+    let (first_id, again_id) = (first["result"]["id"].clone(), again["result"]["id"].clone());
+    assert_eq!(again["result"]["kept"], json!([first_id, again_id]));
+    // Other frames start over, and the earlier results stay.
+    let fewer = render(&files[..2]);
+    assert_eq!(fewer["result"]["frames"].as_array().unwrap().len(), 2);
+    let fewer_id = fewer["result"]["id"].clone();
+    let tile = |id: &Value| {
+        outcome(
+            &jobs,
+            &json!({ "method": "result.tile", "params": { "id": id, "width": 10, "height": 10 } }),
+        )
+    };
+    assert_eq!(tile(&first_id)["result"]["width"].as_u64(), Some(10));
+    assert_eq!(tile(&fewer_id)["result"]["width"].as_u64(), Some(10));
+    // The depth map needs the result's own stack.
+    assert_eq!(
+        depth(json!({ "id": first_id }))["error"]["code"],
+        "invalidRequest"
+    );
+    assert!(depth(json!({ "id": fewer_id }))["result"]["width"].is_u64());
+    // A cancelled render keeps the earlier results; previews still work.
+    let id = jobs.start(
+        &json!({ "method": "stack.render", "params": { "paths": &files[..2] } }).to_string(),
+    );
+    assert!(jobs.cancel(id));
+    finish(&jobs, id);
+    assert_eq!(
+        outcome(
+            &jobs,
+            &json!({ "method": "result.histogram", "params": { "id": fewer_id } })
+        )["result"]["pixels"]
+            .as_u64()
+            .map(|p| p > 0),
+        Some(true)
+    );
+    assert_eq!(preview(json!({}))["result"]["proxy"], true);
+    // Forgotten results are gone.
+    let forget = outcome(
+        &jobs,
+        &json!({ "method": "result.forget", "params": { "ids": [first_id, "x", 999] } }),
+    );
+    assert_eq!(forget["result"]["kept"], json!([again_id, fewer_id]));
+    assert_eq!(tile(&first_id)["error"]["code"], "invalidRequest");
 }

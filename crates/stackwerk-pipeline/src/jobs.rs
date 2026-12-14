@@ -4,8 +4,9 @@
 //! strings through.
 //!
 //! Methods: `stack.import`, `stack.render`, `stack.preview`, `stack.export`,
-//! `result.tile`, `result.depth`, `result.histogram` and `demo.create`.
-//! The last rendered result is kept for export and for the viewer.
+//! `result.tile`, `result.depth`, `result.histogram`, `result.forget` and
+//! `demo.create`. The results of the session are kept (see [`History`]):
+//! jobs about a result name it by its `id` (the newest one without).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,11 +25,12 @@ use crate::PipelineError;
 use crate::cache::FrameCache;
 use crate::demo::write_demo_stack;
 use crate::export::{ExportRequest, export, export_depth, preview};
+use crate::history::History;
 use crate::import::import;
 use crate::memory::DEFAULT_MEMORY_BUDGET;
 use crate::observer::{Observer, Stage};
 use crate::proxy::Proxies;
-use crate::stack::{StackRequest, StackResult, method_name, stack};
+use crate::stack::{StackRequest, method_name, stack};
 use crate::view::{ViewOptions, histogram, view};
 
 /// Base64 (RFC 4648) of `bytes`.
@@ -120,7 +122,7 @@ impl Observer for Job {
     }
 }
 
-/// What the engine keeps of the last stack.
+/// What the engine keeps of the last stack, and the session's results.
 #[derive(Default)]
 struct Rendered {
     /// The request of the last render that got as far as aligning.
@@ -129,8 +131,10 @@ struct Rendered {
     alignment: Option<StackAlignment>,
     /// Proxies of its aligned frames (shared with running previews).
     proxies: Option<Arc<Proxies>>,
-    /// The full result; gone while another render runs.
-    result: Option<StackResult>,
+    /// Counts stacks: a render of other frames starts a new one.
+    stack: u32,
+    /// The results; all stored on disk while a render runs.
+    history: History,
 }
 
 /// What the engine keeps between jobs: the last stack and a disk cache of
@@ -253,7 +257,8 @@ fn run(method: &str, params: &Value, job: &Job, current: &Current) -> Result<Val
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
         "result.depth" => depth(params, current),
-        "result.histogram" => result_histogram(current),
+        "result.histogram" => result_histogram(params, current),
+        "result.forget" => Ok(forget(params, current)),
         "demo.create" => demo(params),
         other => Err(Failure {
             code: "methodNotFound",
@@ -412,13 +417,13 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
     let cache = current.cache_in(params["scratchFolder"].as_str());
     request.cache = Some(Arc::clone(&cache));
     {
-        // The last result is replaced: its memory is freed now. The same
-        // frames keep their alignment and proxies.
+        // Earlier results go to disk, freeing their memory for the stack.
+        // The same frames keep their alignment and proxies.
         let mut rendered = current
             .rendered
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        rendered.result = None;
+        rendered.history.unload(&cache);
         if rendered
             .request
             .as_ref()
@@ -427,13 +432,16 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
             request.known_alignment.clone_from(&rendered.alignment);
             request.proxies = false;
         } else {
-            *rendered = Rendered::default();
+            rendered.request = None;
+            rendered.alignment = None;
+            rendered.proxies = None;
+            rendered.stack += 1;
             cache.clear();
         }
         cache.set_limit(FrameCache::limit_for(&request.inputs));
     }
     let mut result = stack(&request, job)?;
-    let value = json!({
+    let mut value = json!({
         "width": result.image.width(),
         "height": result.image.height(),
         "method": method_name(result.method),
@@ -448,10 +456,31 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
         rendered.proxies = Some(Arc::new(proxies));
     }
     rendered.alignment = Some(result.alignment.clone());
-    rendered.result = Some(result);
+    let stack = rendered.stack;
+    value["id"] = json!(rendered.history.add(result, stack, &cache));
+    value["kept"] = json!(rendered.history.ids());
     request.known_alignment = None;
     rendered.request = Some(request);
     Ok(value)
+}
+
+/// The result a request names by `id` (the newest one without).
+fn result_id(params: &Value) -> Option<u32> {
+    params["id"].as_u64().and_then(|id| u32::try_from(id).ok())
+}
+
+/// Removes the results whose ids are in `ids`; returns the ids kept.
+fn forget(params: &Value, current: &Current) -> Value {
+    let mut rendered = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    for id in params["ids"].as_array().into_iter().flatten() {
+        if let Some(id) = id.as_u64().and_then(|id| u32::try_from(id).ok()) {
+            rendered.history.remove(id);
+        }
+    }
+    json!({ "kept": rendered.history.ids() })
 }
 
 /// A preview of other fusion settings from the proxies of the last stack.
@@ -475,19 +504,26 @@ fn preview_settings(params: &Value, current: &Current) -> Result<Value, Failure>
     }))
 }
 
-/// The depth map of the last stack with the given fusion settings, from its
-/// proxies: where each frame is in best focus, as little-endian 16-bit
+/// The depth map of the last stack with the given fusion settings (for
+/// result `id`, if it was made from that stack), from its proxies: where each frame is in best focus, as little-endian 16-bit
 /// values (0 = first frame, 65535 = last frame) of at most `maxSize`
 /// pixels on the longer side, cropped like the result.
 fn depth(params: &Value, current: &Current) -> Result<Value, Failure> {
     let settings = settings(params)?;
-    let proxies = current
-        .rendered
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .proxies
-        .clone()
-        .ok_or_else(no_result)?;
+    let proxies = {
+        let rendered = current
+            .rendered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // A result of other frames cannot use this stack's proxies.
+        let other = result_id(params)
+            .is_some_and(|id| rendered.history.stack_of(id) != Some(rendered.stack));
+        rendered
+            .proxies
+            .clone()
+            .filter(|_| !other)
+            .ok_or_else(no_result)?
+    };
     let depth = proxies.depth(&settings, params["crop"].as_bool().unwrap_or(true));
     let plane = Plane::channel(&depth, 0);
     let plane = plane.shrink(Plane::factor_for(
@@ -572,11 +608,15 @@ fn export_result(params: &Value, current: &Current) -> Result<Value, Failure> {
         strip_personal: params["stripPersonal"].as_bool().unwrap_or(false),
         path,
     };
-    let rendered = current
+    let cache = current.cache_in(None);
+    let mut rendered = current
         .rendered
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let result = rendered.result.as_ref().ok_or_else(no_result)?;
+    let (result, _) = rendered
+        .history
+        .get(result_id(params), &cache)
+        .ok_or_else(no_result)?;
     export(result, &request)?;
     let depth_path = params["depthMapPath"].as_str().map(PathBuf::from);
     if let (Some(path), Some(depth)) = (&depth_path, &result.depth) {
@@ -608,11 +648,15 @@ fn demo(params: &Value) -> Result<Value, Failure> {
 }
 
 fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
-    let rendered = current
+    let cache = current.cache_in(None);
+    let mut rendered = current
         .rendered
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let result = rendered.result.as_ref().ok_or_else(no_result)?;
+    let (result, _) = rendered
+        .history
+        .get(result_id(params), &cache)
+        .ok_or_else(no_result)?;
     let (w, h) = (result.image.width(), result.image.height());
     let coordinate = |key: &str, limit: usize| {
         params[key]
@@ -644,12 +688,16 @@ fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
 
 /// The histogram of the last result in sRGB (256 bins each of red, green,
 /// blue and luminance) and how many pixels are clipped.
-fn result_histogram(current: &Current) -> Result<Value, Failure> {
-    let rendered = current
+fn result_histogram(params: &Value, current: &Current) -> Result<Value, Failure> {
+    let cache = current.cache_in(None);
+    let mut rendered = current
         .rendered
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let result = rendered.result.as_ref().ok_or_else(no_result)?;
+    let (result, _) = rendered
+        .history
+        .get(result_id(params), &cache)
+        .ok_or_else(no_result)?;
     let counts = histogram(&result.image)?;
     let [red, green, blue, luminance] = &counts.bins;
     Ok(json!({

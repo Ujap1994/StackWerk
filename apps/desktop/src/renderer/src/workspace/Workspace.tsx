@@ -11,9 +11,12 @@ import { ExportDialog } from './ExportDialog';
 import { Filmstrip } from './Filmstrip';
 import type { HistogramData } from './Histogram';
 import { Inspector } from './Inspector';
-import { fraction, includedPaths, stackFrames } from './model';
+import { fraction, includedPaths, resultFrames } from './model';
 import { useWorkspace } from './use-workspace';
 import { Viewer, type ContributionView } from './Viewer';
+
+/** The frames of no result (one array, so that hooks see no change). */
+const NO_PATHS: readonly string[] = [];
 
 /** A loaded contribution map, for the result whose preview is `key`. */
 interface LoadedMap {
@@ -59,6 +62,8 @@ export function Workspace({
   const [loaded, setLoaded] = useState<LoadedMap | null>(null);
   const preview = state.result?.preview ?? null;
   const fusion = state.result?.fusion ?? null;
+  const resultId = state.result?.id ?? null;
+  const resultPaths = state.result?.paths ?? NO_PATHS;
   const { loadDepth } = workspace;
   useEffect(() => {
     if (!showMap || preview === null || fusion === null) {
@@ -70,20 +75,20 @@ export function Workspace({
         setLoaded({ key: preview, map });
       }
     };
-    loadDepth(fusion).then(done, () => {
+    loadDepth(fusion, resultId).then(done, () => {
       done(null);
     });
     return () => {
       active = false;
     };
-  }, [showMap, preview, fusion, loadDepth]);
+  }, [showMap, preview, fusion, resultId, loadDepth]);
   const current = loaded !== null && loaded.key === preview ? loaded : null;
   const map = showMap ? (current?.map ?? null) : null;
   const contributions: ContributionView | null = showMap
     ? {
         map,
         failed: current !== null && current.map === null,
-        frames: stackFrames(state.frames),
+        frames: resultFrames(state.frames, resultPaths),
       }
     : null;
   // The histogram of each full result, and whether clipping is shown.
@@ -96,7 +101,7 @@ export function Workspace({
       return;
     }
     let active = true;
-    loadHistogram().then(
+    loadHistogram(resultId).then(
       (data) => {
         if (active) {
           setHistogram({ key: preview, data });
@@ -107,16 +112,18 @@ export function Workspace({
     return () => {
       active = false;
     };
-  }, [preview, full, loadHistogram]);
+  }, [preview, full, resultId, loadHistogram]);
 
   const frameShares = useMemo(() => {
     if (map === null) {
       return null;
     }
     const byFrame = shares(map);
-    const share = new Map(stackFrames(state.frames).map((f, k) => [f.position, byFrame[k]]));
+    const share = new Map(
+      resultFrames(state.frames, resultPaths).map((f, k) => [f.position, byFrame[k]]),
+    );
     return state.frames.map((_, i) => share.get(i));
-  }, [map, state.frames]);
+  }, [map, state.frames, resultPaths]);
 
   const open = (kind: 'files' | 'folder'): void => {
     void api.files.open(kind).then((paths) => workspace.importPaths(paths));
@@ -215,7 +222,13 @@ export function Workspace({
             selected={state.selected}
             disabled={busy}
             contributions={frameShares}
-            dispatch={dispatch}
+            dispatch={(action) => {
+              // Clearing the frames also frees the results in the engine.
+              if (action.type === 'clear') {
+                workspace.forget(state.history.map((r) => r.id));
+              }
+              dispatch(action);
+            }}
             onAdd={() => {
               open('files');
             }}
@@ -276,6 +289,9 @@ export function Workspace({
             onRender={() => {
               void workspace.render();
             }}
+            onRenderAll={() => {
+              void workspace.renderAll();
+            }}
             onCancel={workspace.cancel}
             onExport={() => {
               setExporting(true);
@@ -283,6 +299,13 @@ export function Workspace({
             histogram={histogram !== null && histogram.key === preview ? histogram.data : null}
             clipping={clipping}
             onClipping={setClipping}
+            history={state.history}
+            onShow={(id) => {
+              dispatch({ type: 'show', id });
+            }}
+            onForget={(id) => {
+              workspace.forget([id]);
+            }}
           />
         </div>
       )}

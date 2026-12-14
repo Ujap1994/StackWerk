@@ -511,7 +511,7 @@ Goal: a modern, fluid, self-explanatory interface.
 - [ ] Viewer: pixel-accurate 1:1 up to 1600 %, loupe, split and side-by-side
       compare (result vs. source frame vs. another method) with synced zoom,
       histogram, clipping warning, depth-map overlay.
-- [ ] Render several methods, flip between them, keep a result history.
+- [x] Render several methods, flip between them, keep a result history.
 - [ ] Project files (`.stackwerk`), autosave, recent projects, crash recovery.
 - [ ] Command palette, customizable shortcuts, context menus, tooltips with
       short explanations, inline help.

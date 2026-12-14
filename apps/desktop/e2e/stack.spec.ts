@@ -180,3 +180,37 @@ test('inspects the result with histogram, clipping and loupe', async () => {
     removeTemp(folder);
   }
 });
+
+test('renders every method and flips between the results', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'stackwerk-demo-'));
+  const demo = join(folder, 'StackWerk Demo');
+  await createDemoStack(demo, 5, 960, 640);
+  const { app, page, close } = await launchApp();
+  try {
+    await waitForEngine(page);
+    const result = join(folder, 'pyramid.tif');
+    await stubDialogs(app, [demo], result);
+    await page.getByTestId('open-folder').click();
+    await expect(page.getByTestId('frame')).toHaveCount(5);
+    await page.getByTestId('render-all').click();
+    await expect(page.getByTestId('result-entry')).toHaveCount(3, { timeout: 180_000 });
+    await expect(page.getByTestId('render-all')).toBeEnabled({ timeout: 60_000 });
+    // The oldest result (Pyramid) comes back from disk for detail and export.
+    const pyramid = page.getByTestId('result-entry').last();
+    await expect(pyramid).toContainText('Pyramid');
+    await pyramid.click();
+    await expect(pyramid).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('actual-size').click();
+    await expect(page.getByTestId('viewer-tile')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('export').click();
+    await page.getByTestId('export-choose').click();
+    await expect(page.getByTestId('banner')).toContainText('Saved', { timeout: 60_000 });
+    expect(existsSync(result)).toBe(true);
+    // Removing a result.
+    await page.getByLabel('Remove Depth Map').click();
+    await expect(page.getByTestId('result-entry')).toHaveCount(2);
+  } finally {
+    await close();
+    removeTemp(folder);
+  }
+});

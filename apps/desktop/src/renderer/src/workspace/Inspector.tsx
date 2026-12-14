@@ -6,10 +6,12 @@ import {
   METHODS,
   PRESETS,
   type FusionChoice,
+  type KeptResult,
   type Progress,
   type RenderResult,
 } from './model';
 import { Histogram, type HistogramData } from './Histogram';
+import { ResultHistory } from './ResultHistory';
 import type { FusionAction } from './use-workspace';
 
 export function Inspector({
@@ -20,11 +22,15 @@ export function Inspector({
   locked,
   onFusion,
   onRender,
+  onRenderAll,
   onCancel,
   onExport,
   histogram,
   clipping,
   onClipping,
+  history,
+  onShow,
+  onForget,
 }: {
   fusion: FusionChoice;
   rendering: Progress | null;
@@ -34,12 +40,16 @@ export function Inspector({
   locked: boolean;
   onFusion: (action: FusionAction) => void;
   onRender: () => void;
+  onRenderAll: () => void;
   onCancel: () => void;
   onExport: () => void;
   /** The histogram of the full result; null while it is measured. */
   histogram: HistogramData | null;
   clipping: boolean;
   onClipping: (on: boolean) => void;
+  history: readonly KeptResult[];
+  onShow: (id: number) => void;
+  onForget: (id: number) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const busy = rendering !== null;
@@ -93,15 +103,27 @@ export function Inspector({
           ))}
         </fieldset>
         {rendering === null ? (
-          <button
-            type="button"
-            className="button button--primary"
-            data-testid="render"
-            disabled={!canRender}
-            onClick={onRender}
-          >
-            {t('inspector.render')}
-          </button>
+          <div className="inspector__render">
+            <button
+              type="button"
+              className="button button--primary"
+              data-testid="render"
+              disabled={!canRender}
+              onClick={onRender}
+            >
+              {t('inspector.render')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              data-testid="render-all"
+              disabled={!canRender}
+              title={t('inspector.renderAllHelp')}
+              onClick={onRenderAll}
+            >
+              {t('inspector.renderAll')}
+            </button>
+          </div>
         ) : (
           <div className="progress" data-testid="render-progress">
             <progress max={1} value={fraction(rendering)} />
@@ -139,6 +161,13 @@ export function Inspector({
         >
           {t('inspector.export')}
         </button>
+        <ResultHistory
+          history={history}
+          shown={result?.id ?? null}
+          disabled={busy}
+          onShow={onShow}
+          onForget={onForget}
+        />
         {result === null ? null : (
           <Histogram
             data={histogram}

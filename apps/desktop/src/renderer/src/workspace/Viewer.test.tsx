@@ -45,6 +45,9 @@ describe('Viewer', () => {
       flagged: [],
       fusion: { preset: null, method: 'pyramid' as const },
       full: true,
+      id: 1,
+      paths: [],
+      time: 0,
     };
     render(
       <I18nextProvider i18n={createI18n()}>
@@ -83,6 +86,9 @@ describe('Viewer', () => {
       flagged: [],
       fusion: { preset: null, method: 'depthmap' as const },
       full: true,
+      id: 1,
+      paths: [],
+      time: 0,
     };
     const contributions = {
       map: { width: 1, height: 1, frames: 1, values: new Uint16Array(1) },
@@ -131,6 +137,9 @@ describe('Viewer', () => {
       flagged: [],
       fusion: { preset: null, method: 'pyramid' as const },
       full: true,
+      id: 1,
+      paths: [],
+      time: 0,
     };
     const tree = (clipping: boolean, shown = result) => (
       <I18nextProvider i18n={createI18n()}>
@@ -148,7 +157,14 @@ describe('Viewer', () => {
     );
     const { rerender } = render(tree(true));
     // The whole result with marks replaces the preview.
-    expect(calls[0]!.args).toEqual([0, 0, 1000, 800, 2048, { lossless: false, clipping: true }]);
+    expect(calls[0]!.args).toEqual([
+      0,
+      0,
+      1000,
+      800,
+      2048,
+      { id: 1, lossless: false, clipping: true },
+    ]);
     await act(async () => {
       calls[0]!.resolve({ x: 0, y: 0, width: 1000, height: 800, image: 'data:marked' });
       await Promise.resolve();
@@ -164,7 +180,14 @@ describe('Viewer', () => {
     const loupe = screen.getByTestId('loupe');
     expect(loupe).toHaveTextContent('150 %');
     // 240 CSS pixels at 150 %: 160 image pixels around (500, 400).
-    expect(calls[1]!.args).toEqual([420, 320, 160, 160, 960, { lossless: true, clipping: true }]);
+    expect(calls[1]!.args).toEqual([
+      420,
+      320,
+      160,
+      160,
+      960,
+      { id: 1, lossless: true, clipping: true },
+    ]);
     // One tile at a time: the newest position follows.
     fireEvent.pointerMove(canvas, { clientX: 403, clientY: 300 });
     expect(calls).toHaveLength(2);
@@ -227,6 +250,9 @@ describe('Viewer', () => {
         flagged: [],
         fusion: { preset: null, method: 'pyramid' as const },
         full: false,
+        id: 1,
+        paths: [],
+        time: 0,
       };
       render(
         <I18nextProvider i18n={createI18n()}>

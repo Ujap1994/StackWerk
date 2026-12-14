@@ -36,7 +36,7 @@ export function Loupe({
   const { t } = useTranslation();
   const zoom = loupeZoom(view.zoom * ratio);
   const point = { x: (pointer.x - view.x) / view.zoom, y: (pointer.y - view.y) / view.zoom };
-  const { width, height } = result;
+  const { width, height, id } = result;
   const region = useMemo(
     () => loupeRegion({ x: point.x, y: point.y }, zoom, ratio, { width, height }),
     [point.x, point.y, zoom, ratio, width, height],
@@ -55,7 +55,7 @@ export function Loupe({
       }
       loadingRef.current = true;
       const { x, y, width: w, height: h } = wanted.region;
-      loadTile(x, y, w, h, LOUPE_SIZE * 4, { lossless: true, clipping: wanted.clipping })
+      loadTile(x, y, w, h, LOUPE_SIZE * 4, { id, lossless: true, clipping: wanted.clipping })
         .then(
           (loaded) => {
             setTile({ ...loaded, source: wanted.source, clipping: wanted.clipping });
@@ -70,7 +70,7 @@ export function Loupe({
         });
     };
     next();
-  }, [region, clipping, result.preview, loadTile]);
+  }, [region, clipping, result.preview, id, loadTile]);
 
   if (region === null) {
     return null;
