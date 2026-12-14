@@ -9,6 +9,7 @@ import {
   type Progress,
   type RenderResult,
 } from './model';
+import { Histogram, type HistogramData } from './Histogram';
 import type { FusionAction } from './use-workspace';
 
 export function Inspector({
@@ -21,6 +22,9 @@ export function Inspector({
   onRender,
   onCancel,
   onExport,
+  histogram,
+  clipping,
+  onClipping,
 }: {
   fusion: FusionChoice;
   rendering: Progress | null;
@@ -32,6 +36,10 @@ export function Inspector({
   onRender: () => void;
   onCancel: () => void;
   onExport: () => void;
+  /** The histogram of the full result; null while it is measured. */
+  histogram: HistogramData | null;
+  clipping: boolean;
+  onClipping: (on: boolean) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const busy = rendering !== null;
@@ -131,6 +139,14 @@ export function Inspector({
         >
           {t('inspector.export')}
         </button>
+        {result === null ? null : (
+          <Histogram
+            data={histogram}
+            clipping={clipping}
+            disabled={!result.full}
+            onClipping={onClipping}
+          />
+        )}
       </div>
     </aside>
   );

@@ -83,6 +83,14 @@ test('stacking workflow with the demo stack', async () => {
     await page.mouse.move(canvas!.x + canvas!.width * 0.4, canvas!.y + canvas!.height * 0.45);
     await expect(page.getByTestId('contribution-tip')).toBeVisible();
     await shoot(page, 'workspace-contributions');
+    // The loupe and the clipping marks over the result, with its histogram.
+    await page.getByTestId('contributions').click();
+    await page.getByTestId('clipping').check();
+    await expect(page.getByTestId('clipped')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('loupe-toggle').click();
+    await page.mouse.move(canvas!.x + canvas!.width * 0.42, canvas!.y + canvas!.height * 0.5);
+    await expect(page.getByTestId('loupe').locator('img')).toBeVisible({ timeout: 30_000 });
+    await shoot(page, 'workspace-loupe');
   } finally {
     await close();
     removeTemp(folder);

@@ -83,6 +83,8 @@ fn import_render_export_and_tiles() {
     // Nothing rendered yet.
     let early = outcome(&jobs, &json!({ "method": "result.tile", "params": {} }));
     assert_eq!(early["error"]["code"], "invalidRequest");
+    let early = outcome(&jobs, &json!({ "method": "result.histogram" }));
+    assert_eq!(early["error"]["code"], "invalidRequest");
 
     let render = json!({ "method": "stack.render", "params": { "paths": files, "preset": "minerals", "previewSize": 100 } });
     let done = outcome(&jobs, &render);
@@ -117,6 +119,27 @@ fn import_render_export_and_tiles() {
         &json!({ "method": "result.tile", "params": { "x": 100_000 } }),
     );
     assert_eq!(whole["result"]["width"].as_u64(), Some(1));
+    // Pixel-accurate tiles are PNG; clipped pixels can be marked.
+    let exact = outcome(
+        &jobs,
+        &json!({ "method": "result.tile", "params": { "width": 20, "height": 20, "lossless": true, "clipping": true } }),
+    );
+    assert!(
+        exact["result"]["image"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/png;base64,")
+    );
+    let counts = outcome(&jobs, &json!({ "method": "result.histogram" }))["result"].clone();
+    let height = result["height"].as_u64().unwrap();
+    assert_eq!(counts["pixels"].as_u64(), Some(width * height));
+    for channel in ["red", "green", "blue", "luminance"] {
+        let bins = counts[channel].as_array().unwrap();
+        assert_eq!(bins.len(), 256);
+        let total: u64 = bins.iter().map(|b| b.as_u64().unwrap()).sum();
+        assert_eq!(total, width * height, "{channel}");
+    }
+    assert!(counts["highlights"].as_u64().is_some() && counts["shadows"].as_u64().is_some());
 
     let bad_export = outcome(
         &jobs,

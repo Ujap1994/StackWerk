@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   point of the result, with the frame's name under the pointer, a click to
   select it, adjustable opacity, and each frame's share of the picture in
   the frame list. The engine has a new `result.depth` job for it.
+- A pixel-accurate viewer: 100 % is one result pixel per screen pixel, also
+  on high-density displays; zoom up to 1600 %, with uncompressed detail from
+  100 % and sharp pixel squares above it.
+- **Loupe**: the actual pixels under the pointer in a round magnifier.
+- A histogram of the full result (red, green, blue and brightness in sRGB)
+  and **Show clipping**, which marks clipped highlights in red and clipped
+  shadows in blue, measured on every pixel (new `result.histogram` job and
+  `lossless` and `clipping` options for `result.tile`).
 
 ### Changed
 

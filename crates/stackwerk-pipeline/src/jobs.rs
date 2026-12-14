@@ -4,7 +4,7 @@
 //! strings through.
 //!
 //! Methods: `stack.import`, `stack.render`, `stack.preview`, `stack.export`,
-//! `result.tile`, `result.depth` and `demo.create`.
+//! `result.tile`, `result.depth`, `result.histogram` and `demo.create`.
 //! The last rendered result is kept for export and for the viewer.
 
 use std::collections::HashMap;
@@ -29,6 +29,7 @@ use crate::memory::DEFAULT_MEMORY_BUDGET;
 use crate::observer::{Observer, Stage};
 use crate::proxy::Proxies;
 use crate::stack::{StackRequest, StackResult, method_name, stack};
+use crate::view::{ViewOptions, histogram, view};
 
 /// Base64 (RFC 4648) of `bytes`.
 #[must_use]
@@ -252,6 +253,7 @@ fn run(method: &str, params: &Value, job: &Job, current: &Current) -> Result<Val
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
         "result.depth" => depth(params, current),
+        "result.histogram" => result_histogram(current),
         "demo.create" => demo(params),
         other => Err(Failure {
             code: "methodNotFound",
@@ -627,9 +629,38 @@ fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
         height,
     };
     let region = result.image.region(rect);
-    Ok(
-        json!({ "x": x, "y": y, "width": width, "height": height, "image": jpeg_url(&preview(&region, size(params, "maxSize", 1024))?) }),
-    )
+    let options = ViewOptions {
+        max_size: size(params, "maxSize", 1024),
+        lossless: params["lossless"].as_bool().unwrap_or(false),
+        clipping: params["clipping"].as_bool().unwrap_or(false),
+    };
+    let mime = if options.lossless { "png" } else { "jpeg" };
+    let image = format!(
+        "data:image/{mime};base64,{}",
+        base64(&view(&region, options)?)
+    );
+    Ok(json!({ "x": x, "y": y, "width": width, "height": height, "image": image }))
+}
+
+/// The histogram of the last result in sRGB (256 bins each of red, green,
+/// blue and luminance) and how many pixels are clipped.
+fn result_histogram(current: &Current) -> Result<Value, Failure> {
+    let rendered = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let result = rendered.result.as_ref().ok_or_else(no_result)?;
+    let counts = histogram(&result.image)?;
+    let [red, green, blue, luminance] = &counts.bins;
+    Ok(json!({
+        "red": red,
+        "green": green,
+        "blue": blue,
+        "luminance": luminance,
+        "highlights": counts.clipped.0,
+        "shadows": counts.clipped.1,
+        "pixels": counts.pixels,
+    }))
 }
 
 #[cfg(test)]

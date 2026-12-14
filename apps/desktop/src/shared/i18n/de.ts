@@ -179,6 +179,15 @@ export const de: Translation = {
     contributionLoading: 'Wird ermittelt…',
     contributionMissing: 'Für dieses Ergebnis nicht verfügbar. Bitte neu rendern.',
     contributionHint: 'Klicken wählt dieses Bild aus.',
+    loupe: 'Lupe',
+    loupeHelp: 'Die echten Pixel unter dem Zeiger zeigen',
+    loupeZoom: '{{zoom}} %',
+  },
+  histogram: {
+    title: 'Histogramm',
+    label: 'Histogramm des Ergebnisses: Rot, Grün, Blau und Helligkeit',
+    clipping: 'Beschnitt zeigen',
+    clipped: 'Lichter {{highlights}} % · Tiefen {{shadows}} %',
   },
   inspector: {
     title: 'Verrechnung',

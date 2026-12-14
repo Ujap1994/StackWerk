@@ -999,6 +999,60 @@ button {
   pointer-events: none;
 }
 
+/* Above 100 %: every image pixel as a sharp square. */
+.viewer__image--pixels {
+  image-rendering: pixelated;
+}
+
+.viewer__canvas--loupe {
+  cursor: crosshair;
+}
+
+.loupe {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow);
+  pointer-events: none;
+}
+
+.loupe__image {
+  position: absolute;
+  max-width: none;
+  image-rendering: pixelated;
+}
+
+/* A small ring marks the pixel under the pointer. */
+.loupe::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 50%);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+.loupe__zoom {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: var(--text-3xs);
+  transform: translateX(-50%);
+}
+
 .viewer__tip {
   position: absolute;
   z-index: 3;
@@ -1071,6 +1125,47 @@ button {
   gap: 16px;
   padding: 0 14px 14px;
   overflow-y: auto;
+}
+
+.histogram {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.histogram__plot {
+  display: block;
+  width: 100%;
+  height: 72px;
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+
+.histogram__luminance {
+  fill: var(--muted);
+  opacity: 0.35;
+}
+
+.histogram__red,
+.histogram__green,
+.histogram__blue {
+  fill: none;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.histogram__red {
+  stroke: #e5484d;
+}
+
+.histogram__green {
+  stroke: #30a46c;
+}
+
+.histogram__blue {
+  stroke: #3e83f8;
 }
 
 .inspector__hint {

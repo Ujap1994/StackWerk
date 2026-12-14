@@ -113,10 +113,41 @@ done.
 <img class="screenshot" src="/screenshots/workspace-result.png" alt="The rendered result in the viewer">
 
 The viewer shows the result fitted to the window. **100 %** shows it at full
-resolution, **+** and **−** zoom in steps, the mouse wheel zooms at the
-pointer, and dragging moves the image. From about a third of full size, the
-viewer loads the full-resolution pixels of the visible area, so what you see
-at 100 % is the real result. **Fit** shows the whole image again.
+resolution, **+** and **−** zoom in steps up to 1600 %, the mouse wheel zooms
+at the pointer, and dragging moves the image. **Fit** shows the whole image
+again.
+
+At 100 %, one pixel of the result is one pixel of your screen, also on
+high-density (Retina) displays, so you judge sharpness and noise as they
+really are. From about a third of full size, the viewer loads the
+full-resolution pixels of the visible area; from 100 % on it loads them
+without any compression, and above 100 % every pixel is drawn as a sharp
+square instead of being smoothed.
+
+### Loupe
+
+<img class="screenshot" src="/screenshots/workspace-loupe.png" alt="The loupe over the result and the histogram in the Fusion panel">
+
+**Loupe** shows the actual pixels under the pointer in a round magnifier,
+while the rest of the image stays fitted: at 100 %, or at twice the current
+zoom when you have already zoomed in. Move the pointer to check fine detail
+anywhere in the picture without zooming in and out. Click **Loupe** again to
+turn it off. The loupe works on full renders, not on the quick preview of
+another method.
+
+### Histogram and clipping
+
+Below the export button, the **Histogram** shows how the result's brightness
+values are distributed: the gray area is the brightness, the colored lines
+are red, green and blue, from black (left) to white (right). It is measured
+on every pixel of the full result, as it will look when exported in sRGB.
+
+**Show clipping** marks pixels that are pure white in red (clipped
+highlights: at least one color channel at its maximum) and pure black in
+blue (clipped shadows), in the whole image, in the loupe and when zoomed in.
+The percentages below tell how much of the picture is clipped. A few clipped
+specular highlights are normal; large clipped areas usually come from the
+exposure of the frames, which stacking cannot bring back.
 
 The result is cropped to the area every frame covers, so no frame leaves an
 empty border.

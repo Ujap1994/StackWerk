@@ -9,6 +9,7 @@ import type { EngineClient } from '../engine-client';
 import { shares, type DepthMap } from './contribution';
 import { ExportDialog } from './ExportDialog';
 import { Filmstrip } from './Filmstrip';
+import type { HistogramData } from './Histogram';
 import { Inspector } from './Inspector';
 import { fraction, includedPaths, stackFrames } from './model';
 import { useWorkspace } from './use-workspace';
@@ -85,6 +86,29 @@ export function Workspace({
         frames: stackFrames(state.frames),
       }
     : null;
+  // The histogram of each full result, and whether clipping is shown.
+  const [clipping, setClipping] = useState(false);
+  const [histogram, setHistogram] = useState<{ key: string; data: HistogramData } | null>(null);
+  const full = state.result?.full === true;
+  const { loadHistogram } = workspace;
+  useEffect(() => {
+    if (preview === null || !full) {
+      return;
+    }
+    let active = true;
+    loadHistogram().then(
+      (data) => {
+        if (active) {
+          setHistogram({ key: preview, data });
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [preview, full, loadHistogram]);
+
   const frameShares = useMemo(() => {
     if (map === null) {
       return null;
@@ -219,6 +243,7 @@ export function Workspace({
             result={state.result}
             loadTile={workspace.loadTile}
             contributions={contributions}
+            clipping={clipping}
             onContributions={setShowMap}
             onPick={(index) => {
               dispatch({ type: 'select', index });
@@ -255,6 +280,9 @@ export function Workspace({
             onExport={() => {
               setExporting(true);
             }}
+            histogram={histogram !== null && histogram.key === preview ? histogram.data : null}
+            clipping={clipping}
+            onClipping={setClipping}
           />
         </div>
       )}

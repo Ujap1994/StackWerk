@@ -583,7 +583,10 @@ describe('Workspace', () => {
     await waitFor(() => {
       expect(ctx.jobs().filter((j) => j.method === 'result.depth')).toHaveLength(3);
     });
-    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
+    ctx.reply(
+      { type: 'error', error: { code: 'invalidRequest', message: 'none' } },
+      ctx.lastOf('result.depth').job,
+    );
     expect(
       await screen.findByText('Not available for this result. Render again.'),
     ).toBeInTheDocument();
@@ -591,7 +594,7 @@ describe('Workspace', () => {
     // A map that arrives after the overlay was switched off is dropped.
     fireEvent.click(toggle);
     fireEvent.click(toggle);
-    const late = ctx.last().job;
+    const late = ctx.lastOf('result.depth').job;
     fireEvent.click(toggle);
     ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } }, late);
     ctx.reply(
@@ -599,5 +602,76 @@ describe('Workspace', () => {
       late,
     );
     expect(screen.queryByTestId('contribution-legend')).toBeNull();
+  });
+
+  it('measures the histogram and shows clipping', async () => {
+    const ctx = await imported();
+    fireEvent.click(screen.getByTestId('render'));
+    const result = (preview: string) => ({
+      type: 'result',
+      result: { width: 300, height: 200, method: 'pyramid', preview, frames: [] },
+    });
+    ctx.reply(result('data:p'));
+    await waitFor(() => {
+      expect(ctx.last().method).toBe('result.histogram');
+    });
+    expect(screen.getByTestId('histogram')).toBeInTheDocument();
+    expect(screen.queryByTestId('clipped')).toBeNull();
+    const bins = new Array<number>(256).fill(0);
+    ctx.reply({
+      type: 'result',
+      result: {
+        red: bins,
+        green: bins,
+        blue: bins,
+        luminance: bins,
+        highlights: 600,
+        shadows: 0,
+        pixels: 60_000,
+      },
+    });
+    expect(await screen.findByTestId('clipped')).toHaveTextContent('Highlights 1.0 %');
+    fireEvent.click(screen.getByTestId('clipping'));
+    await waitFor(() => {
+      expect(ctx.lastOf('result.tile').params).toMatchObject({ clipping: true, maxSize: 2048 });
+    });
+    // A new render: the next histogram; one that fails leaves none.
+    fireEvent.click(screen.getByTestId('render'));
+    ctx.reply(result('data:q'), ctx.lastOf('stack.render').job);
+    await waitFor(() => {
+      expect(ctx.jobs().filter((j) => j.method === 'result.histogram')).toHaveLength(2);
+    });
+    expect(screen.queryByTestId('clipped')).toBeNull();
+    ctx.reply(
+      { type: 'error', error: { code: 'invalidRequest', message: 'none' } },
+      ctx.lastOf('result.histogram').job,
+    );
+    // A histogram that arrives after its result was replaced is dropped.
+    fireEvent.click(screen.getByTestId('render'));
+    ctx.reply(result('data:r'), ctx.lastOf('stack.render').job);
+    await waitFor(() => {
+      expect(ctx.jobs().filter((j) => j.method === 'result.histogram')).toHaveLength(3);
+    });
+    const late = ctx.lastOf('result.histogram').job;
+    fireEvent.click(screen.getByTestId('render'));
+    ctx.reply(
+      {
+        type: 'result',
+        result: {
+          red: bins,
+          green: bins,
+          blue: bins,
+          luminance: bins,
+          highlights: 0,
+          shadows: 0,
+          pixels: 1,
+        },
+      },
+      late,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('clipped')).toBeNull();
   });
 });

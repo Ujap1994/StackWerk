@@ -177,6 +177,15 @@ export const en = {
     contributionLoading: 'Measuring…',
     contributionMissing: 'Not available for this result. Render again.',
     contributionHint: 'Click to select that frame.',
+    loupe: 'Loupe',
+    loupeHelp: 'Show the actual pixels under the pointer',
+    loupeZoom: '{{zoom}} %',
+  },
+  histogram: {
+    title: 'Histogram',
+    label: 'Histogram of the result: red, green, blue and brightness',
+    clipping: 'Show clipping',
+    clipped: 'Highlights {{highlights}} % · shadows {{shadows}} %',
   },
   inspector: {
     title: 'Fusion',

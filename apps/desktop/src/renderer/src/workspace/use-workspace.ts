@@ -5,6 +5,7 @@ import type { SaveExtension, StackWerkApi } from '@shared/api';
 
 import type { EngineClient, EngineError, EngineJob, JobProgress } from '../engine-client';
 import { decodeDepth, type DepthMap, type DepthReply } from './contribution';
+import type { HistogramData } from './Histogram';
 import {
   defaultExportPath,
   fusionParams,
@@ -40,6 +41,14 @@ export interface Tile {
   readonly image: string;
 }
 
+/** How a tile is made. */
+export interface TileOptions {
+  /** PNG for pixel-accurate views, else JPEG. */
+  readonly lossless: boolean;
+  /** Clipped highlights in red and clipped shadows in blue. */
+  readonly clipping: boolean;
+}
+
 export interface Workspace {
   readonly state: WorkspaceState;
   readonly dispatch: Dispatch<Action>;
@@ -55,7 +64,10 @@ export interface Workspace {
     width: number,
     height: number,
     maxSize: number,
+    options: TileOptions,
   ) => Promise<Tile>;
+  /** The histogram of the full result. */
+  readonly loadHistogram: () => Promise<HistogramData>;
   /** Where each frame is in best focus in the result of these fusion settings. */
   readonly loadDepth: (fusion: FusionChoice) => Promise<DepthMap>;
 }
@@ -265,8 +277,21 @@ export function useWorkspace(
   );
 
   const loadTile = useCallback(
-    async (x: number, y: number, width: number, height: number, maxSize: number) =>
-      (await client.startJob('result.tile', { x, y, width, height, maxSize }).result) as Tile,
+    async (
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      maxSize: number,
+      options: TileOptions,
+    ) =>
+      (await client.startJob('result.tile', { x, y, width, height, maxSize, ...options })
+        .result) as Tile,
+    [client],
+  );
+
+  const loadHistogram = useCallback(
+    async () => (await client.startJob('result.histogram', {}).result) as HistogramData,
     [client],
   );
 
@@ -289,5 +314,6 @@ export function useWorkspace(
     exportResult,
     loadTile,
     loadDepth,
+    loadHistogram,
   };
 }

@@ -138,3 +138,45 @@ test('shows sharpness, contributions and resizable panels', async () => {
     removeTemp(folder);
   }
 });
+
+test('inspects the result with histogram, clipping and loupe', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'stackwerk-demo-'));
+  const demo = join(folder, 'StackWerk Demo');
+  await createDemoStack(demo, 5, 960, 640);
+  const { app, page, close } = await launchApp();
+  try {
+    await waitForEngine(page);
+    await stubDialogs(app, [demo]);
+    await page.getByTestId('open-folder').click();
+    await expect(page.getByTestId('frame')).toHaveCount(5);
+    await page.getByTestId('render').click();
+    await expect(page.getByTestId('export')).toBeEnabled({ timeout: 120_000 });
+    // The histogram of the full result, measured by the engine.
+    await expect(page.getByTestId('clipped')).toContainText('Highlights', { timeout: 30_000 });
+    await expect(page.getByTestId('histogram').locator('path')).toHaveCount(4);
+    await page.getByTestId('clipping').check();
+    await expect(page.getByTestId('viewer-image')).toHaveAttribute('src', /^data:image\/jpeg/, {
+      timeout: 30_000,
+    });
+    // The loupe shows actual pixels (PNG) under the pointer.
+    await page.getByTestId('loupe-toggle').click();
+    const canvas = await page.getByTestId('viewer-canvas').boundingBox();
+    await page.mouse.move(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2);
+    await expect(page.getByTestId('loupe').locator('img')).toHaveAttribute(
+      'src',
+      /^data:image\/png/,
+      { timeout: 30_000 },
+    );
+    // At 100 % and above the visible part is loaded without loss.
+    await page.getByTestId('loupe-toggle').click();
+    await page.getByTestId('actual-size').click();
+    await expect(page.getByTestId('zoom')).toHaveText('100 %');
+    await expect(page.getByTestId('viewer-tile')).toHaveAttribute('src', /^data:image\/png/, {
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId('banner')).toHaveCount(0);
+  } finally {
+    await close();
+    removeTemp(folder);
+  }
+});

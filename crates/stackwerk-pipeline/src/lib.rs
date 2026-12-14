@@ -16,6 +16,7 @@ pub mod memory;
 pub mod observer;
 pub mod proxy;
 pub mod stack;
+pub mod view;
 
 pub use cache::FrameCache;
 pub use demo::write_demo_stack;
@@ -27,6 +28,7 @@ pub use memory::DEFAULT_MEMORY_BUDGET;
 pub use observer::{Observer, Silent, Stage};
 pub use proxy::Proxies;
 pub use stack::{StackRequest, StackResult, align, method_name, stack};
+pub use view::{Clip, Histogram, ViewOptions, clipping, histogram, view};
 
 /// Why a pipeline step failed.
 #[derive(Debug, thiserror::Error)]
