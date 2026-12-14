@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createI18n } from '../i18n';
 import type { Tile } from './use-workspace';
-import { Viewer, type CompareSource } from './Viewer';
+import { Viewer, type CompareSource, type ViewerHandle } from './Viewer';
 
 describe('Viewer', () => {
   it('shows nothing without a frame or a result', () => {
@@ -456,5 +457,50 @@ describe('Viewer', () => {
     expect(compare).toBeDisabled();
     expect(screen.queryByTestId('viewer-tile')).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('runs commands only where they apply', () => {
+    const handle = createRef<ViewerHandle>();
+    const result = {
+      id: 1,
+      paths: [],
+      time: 0,
+      width: 1000,
+      height: 800,
+      method: 'pyramid' as const,
+      preview: 'data:p',
+      flagged: [],
+      fusion: { preset: null, method: 'pyramid' as const },
+      full: true,
+    };
+    const tree = (shown: typeof result | null) => (
+      <I18nextProvider i18n={createI18n()}>
+        <Viewer
+          ref={handle}
+          frame={null}
+          frameIndex={0}
+          result={shown}
+          loadTile={vi.fn(() => new Promise<Tile>(() => undefined))}
+          loadFrameTile={vi.fn()}
+          contributions={null}
+          clipping={false}
+          compareSources={[]}
+          onContributions={vi.fn()}
+          onPick={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const { rerender } = render(tree(null));
+    act(() => {
+      handle.current!.toggleLoupe();
+      handle.current!.cycleCompare();
+    });
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'false');
+    rerender(tree(result));
+    // Nothing to compare with.
+    act(() => {
+      handle.current!.cycleCompare();
+    });
+    expect(screen.getByTestId('compare')).toHaveValue('off');
   });
 });

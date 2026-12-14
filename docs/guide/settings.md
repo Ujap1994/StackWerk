@@ -51,6 +51,11 @@ frames (frames only) or close StackWerk (everything). By default they go to the
 system's temporary folder; **Choose…** puts them on another drive (for
 example a fast external SSD), **Use default** goes back.
 
+## Keyboard shortcuts
+
+Every workspace command's shortcut can be changed or removed; see
+[Commands and shortcuts](./commands.md#changing-shortcuts).
+
 ## Export choices
 
 The export dialog starts with the format, bit depth, color space and metadata

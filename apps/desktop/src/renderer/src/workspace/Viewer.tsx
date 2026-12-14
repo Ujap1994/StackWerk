@@ -1,9 +1,11 @@
 import {
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type Ref,
   type PointerEvent,
   type ReactElement,
   type WheelEvent,
@@ -25,6 +27,13 @@ export type { ContributionView } from './Contributions';
 export const COMPARE_MODES = ['off', 'split', 'side'] as const;
 export type CompareMode = (typeof COMPARE_MODES)[number];
 
+/** The compare mode after each one. */
+const NEXT_MODE: Readonly<Record<CompareMode, CompareMode>> = {
+  off: 'split',
+  split: 'side',
+  side: 'off',
+};
+
 /** What the shown result can be compared with. */
 export type CompareSource =
   | {
@@ -41,6 +50,18 @@ export type CompareSource =
       readonly label: string;
       readonly result: KeptResult;
     };
+
+/** What commands and shortcuts can do in the viewer. */
+export interface ViewerHandle {
+  fit(): void;
+  actualSize(): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  /** Turns the loupe on or off (full results only, not while comparing). */
+  toggleLoupe(): void;
+  /** Off → split → side by side → off (full results with something to compare with). */
+  cycleCompare(): void;
+}
 
 /** A click that moves less than this (pixels) picks instead of panning. */
 const CLICK_SLOP = 4;
@@ -68,6 +89,7 @@ export function Viewer({
   compareSources,
   onContributions,
   onPick,
+  ref,
 }: {
   frame: Frame | null;
   frameIndex: number;
@@ -83,6 +105,7 @@ export function Viewer({
   onContributions: (on: boolean) => void;
   /** Selects a frame by its filmstrip position. */
   onPick: (position: number) => void;
+  ref?: Ref<ViewerHandle>;
 }): ReactElement {
   const { t } = useTranslation();
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
@@ -313,6 +336,39 @@ export function Viewer({
     }
   };
 
+  const fitView = (): void => {
+    setShown((s) => ({ ...s, view: fitted(), fitted: true }));
+  };
+  const zoomBy = (factor: number): void => {
+    changeView((v) => zoomTo(v, shownZoom(v, ratio) * factor, center, ratio));
+  };
+  const toggleLoupe = (): void => {
+    setLoupe(!loupe);
+    setPointer(null);
+  };
+  useImperativeHandle(ref, () => ({
+    fit: fitView,
+    actualSize: () => {
+      changeView((v) => zoomTo(v, 1, center, ratio));
+    },
+    zoomIn: () => {
+      zoomBy(1.25);
+    },
+    zoomOut: () => {
+      zoomBy(0.8);
+    },
+    toggleLoupe: () => {
+      if (exact && comparing === null) {
+        toggleLoupe();
+      }
+    },
+    cycleCompare: () => {
+      if (exact && compareSources.length > 0) {
+        setMode(NEXT_MODE[comparing === null ? 'off' : mode]);
+      }
+    },
+  }));
+
   const caption =
     result !== null
       ? t('viewer.result', { width: result.width, height: result.height })
@@ -414,20 +470,11 @@ export function Viewer({
           aria-pressed={lens}
           disabled={!exact || comparing !== null}
           title={t('viewer.loupeHelp')}
-          onClick={() => {
-            setLoupe(!loupe);
-            setPointer(null);
-          }}
+          onClick={toggleLoupe}
         >
           {t('viewer.loupe')}
         </button>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setShown((s) => ({ ...s, view: fitted(), fitted: true }));
-          }}
-        >
+        <button type="button" className="button" onClick={fitView}>
           {t('viewer.fit')}
         </button>
         <button
@@ -445,7 +492,7 @@ export function Viewer({
           className="icon-button"
           aria-label={t('viewer.zoomOut')}
           onClick={() => {
-            changeView((v) => zoomTo(v, shownZoom(v, ratio) * 0.8, center, ratio));
+            zoomBy(0.8);
           }}
         >
           −
@@ -455,7 +502,7 @@ export function Viewer({
           className="icon-button"
           aria-label={t('viewer.zoomIn')}
           onClick={() => {
-            changeView((v) => zoomTo(v, shownZoom(v, ratio) * 1.25, center, ratio));
+            zoomBy(1.25);
           }}
         >
           +

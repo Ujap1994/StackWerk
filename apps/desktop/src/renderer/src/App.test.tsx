@@ -219,6 +219,10 @@ describe('App', () => {
       expect(api.files.open).toHaveBeenCalledTimes(2);
     });
     expect(api.settings.set).toHaveBeenCalledTimes(calls);
+    // Keyboard shortcuts.
+    fireEvent.click(screen.getByTestId('shortcut-loupe'));
+    fireEvent.keyDown(screen.getByTestId('shortcut-loupe'), { key: 'g' });
+    expect(api.settings.set).toHaveBeenLastCalledWith({ shortcuts: { loupe: 'G' } });
   });
 
   it('opens the roadmap from the welcome screen', async () => {

@@ -6,6 +6,7 @@ import { LANGUAGE_SETTINGS, type LanguageSetting } from '@shared/i18n';
 import { ACCENTS, MEMORY_RANGE, THEME_SETTINGS, type SettingsPatch } from '@shared/settings';
 
 import { Modal } from './Modal';
+import { ShortcutSettings } from './ShortcutSettings';
 
 /** One choice of a segmented control. */
 function Segmented<T extends string>({
@@ -178,6 +179,12 @@ export function SettingsDialog({
         </div>
         <p className="field__hint">{t('settings.scratchHint')}</p>
       </fieldset>
+      <ShortcutSettings
+        changes={settings.shortcuts}
+        onChange={(shortcuts) => {
+          onChange({ shortcuts });
+        }}
+      />
       <div className="modal__actions">
         <button type="button" className="button" data-testid="settings-close" onClick={onClose}>
           {t('settings.close')}

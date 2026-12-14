@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   project; the window title shows the project and unsaved changes, and
   StackWerk asks before they are lost. A recovery copy of unsaved work is
   offered again after a crash.
+- A **command palette** (Ctrl/⌘+K) that finds every command by a few of its
+  letters, and keyboard shortcuts for the workspace (render, export, zoom,
+  loupe, contributions, clipping, compare, frames and results), changeable
+  in **Settings → Keyboard shortcuts**.
 
 ### Changed
 

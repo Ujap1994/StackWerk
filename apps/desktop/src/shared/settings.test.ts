@@ -88,6 +88,13 @@ describe('settings', () => {
     expect(withRecent(many, '/new')).toEqual(['/new', ...many.slice(0, 9)]);
   });
 
+  it('reads changed shortcuts of known commands', () => {
+    expect(
+      parseSettingsPatch({ shortcuts: { loupe: 'G', fit: null, compare: 'Mod+', other: 'X' } }),
+    ).toEqual({ shortcuts: { loupe: 'G', fit: null } });
+    expect(parseSettingsPatch({ shortcuts: 'G' })).toEqual({});
+  });
+
   it.each([null, 'text', 42, ['de']])('ignores %j', (value) => {
     expect(parseSettingsPatch(value)).toEqual({});
   });

@@ -2,9 +2,24 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement
 import { useTranslation } from 'react-i18next';
 
 import type { StackWerkApi } from '@shared/api';
+import {
+  COMMANDS,
+  commandFor,
+  effectiveShortcuts,
+  formatShortcut,
+  isMacPlatform,
+  isMenuCommand,
+  MENU_COMMANDS,
+  MENU_SHORTCUTS,
+  shortcutOf,
+  type CommandId,
+  type MenuCommandId,
+} from '@shared/commands';
+import { LINKS } from '@shared/links';
 import { projectName } from '@shared/project';
 import { DEFAULT_PANELS, PANEL_RANGE, type PanelWidths, type Settings } from '@shared/settings';
 
+import { CommandPalette, type PaletteEntry } from '../components/CommandPalette';
 import { Modal } from '../components/Modal';
 import { Splitter } from '../components/Splitter';
 import type { EngineClient } from '../engine-client';
@@ -17,7 +32,7 @@ import { fraction, includedPaths, resultFrames } from './model';
 import { useProject, type ProjectControls } from './use-project';
 import { useWorkspace } from './use-workspace';
 import { fusionLabel } from './labels';
-import { Viewer, type CompareSource, type ContributionView } from './Viewer';
+import { Viewer, type CompareSource, type ContributionView, type ViewerHandle } from './Viewer';
 
 /** The frames of no result (one array, so that hooks see no change). */
 const NO_PATHS: readonly string[] = [];
@@ -34,11 +49,14 @@ export function Workspace({
   client,
   settings,
   welcome,
+  onDialog,
 }: {
   api: StackWerkApi;
   client: EngineClient;
   settings: Settings;
   welcome: (actions: ReactElement) => ReactElement;
+  /** Opens one of the app's dialogs (for the command palette). */
+  onDialog: (dialog: 'settings' | 'about' | 'disclaimer') => void;
 }): ReactElement {
   const { t } = useTranslation();
   const workspace = useWorkspace(api, client, settings);
@@ -272,6 +290,171 @@ export function Workspace({
     </div>
   );
 
+  // Commands: in the palette and on their keyboard shortcuts.
+  const viewerRef = useRef<ViewerHandle>(null);
+  const [palette, setPalette] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const hasFrames = state.frames.length > 0;
+  const shown = state.history.findIndex((r) => r.id === state.result?.id);
+  // What each command can do now (plain values), and what it does.
+  const available: Record<CommandId | MenuCommandId, boolean> = {
+    palette: true,
+    openFiles: !busy,
+    openFolder: !busy,
+    render: !busy && includedPaths(state).length > 0,
+    renderAll: !busy && includedPaths(state).length > 0,
+    cancel: busy,
+    export: full && !busy,
+    fit: hasFrames,
+    actualSize: hasFrames,
+    zoomIn: hasFrames,
+    zoomOut: hasFrames,
+    loupe: full,
+    contributions: state.result !== null,
+    clipping: full,
+    compare: full,
+    previousFrame: state.selected > 0,
+    nextFrame: state.selected < state.frames.length - 1,
+    toggleFrame: hasFrames && !busy,
+    previousResult: state.rendering === null && shown > 0,
+    nextResult: state.rendering === null && shown >= 0 && shown < state.history.length - 1,
+    help: true,
+    newProject: !busy,
+    openProject: !busy,
+    saveProject: hasFrames,
+    saveProjectAs: hasFrames,
+    settings: true,
+    about: true,
+    disclaimer: true,
+  };
+  const actions: Record<CommandId | MenuCommandId, () => void> = {
+    palette: () => {
+      setPalette((n) => n + 1);
+      setPaletteOpen(true);
+    },
+    openFiles: () => {
+      open('files');
+    },
+    openFolder: () => {
+      open('folder');
+    },
+    render: () => {
+      void workspace.render();
+    },
+    renderAll: () => {
+      void workspace.renderAll();
+    },
+    cancel: workspace.cancel,
+    export: () => {
+      setExporting(true);
+    },
+    fit: () => {
+      viewerRef.current?.fit();
+    },
+    actualSize: () => {
+      viewerRef.current?.actualSize();
+    },
+    zoomIn: () => {
+      viewerRef.current?.zoomIn();
+    },
+    zoomOut: () => {
+      viewerRef.current?.zoomOut();
+    },
+    loupe: () => {
+      viewerRef.current?.toggleLoupe();
+    },
+    contributions: () => {
+      setShowMap(!showMap);
+    },
+    clipping: () => {
+      setClipping(!clipping);
+    },
+    compare: () => {
+      viewerRef.current?.cycleCompare();
+    },
+    previousFrame: () => {
+      dispatch({ type: 'select', index: state.selected - 1 });
+    },
+    nextFrame: () => {
+      dispatch({ type: 'select', index: state.selected + 1 });
+    },
+    toggleFrame: () => {
+      dispatch({ type: 'toggle', index: state.selected });
+    },
+    previousResult: () => {
+      dispatch({ type: 'step', by: -1 });
+    },
+    nextResult: () => {
+      dispatch({ type: 'step', by: 1 });
+    },
+    help: () => {
+      api.app.openExternal(LINKS.documentation);
+    },
+    newProject: () => {
+      void project.create();
+    },
+    openProject: () => {
+      void project.open();
+    },
+    saveProject: () => {
+      void project.save(false);
+    },
+    saveProjectAs: () => {
+      void project.save(true);
+    },
+    settings: () => {
+      onDialog('settings');
+    },
+    about: () => {
+      onDialog('about');
+    },
+    disclaimer: () => {
+      onDialog('disclaimer');
+    },
+  };
+  const commandsRef = useRef({ available, actions });
+  useEffect(() => {
+    commandsRef.current = { available, actions };
+  });
+  const isMac = isMacPlatform(navigator.userAgent);
+  const shortcuts = useMemo(() => effectiveShortcuts(settings.shortcuts), [settings.shortcuts]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      // Not while typing, in a dialog, or when a control used the key.
+      const target = event.target as HTMLElement;
+      const typing =
+        target.matches('input:not([type=checkbox]):not([type=radio]), textarea, select') ||
+        target.isContentEditable;
+      if (event.defaultPrevented || typing || document.querySelector('dialog[open]') !== null) {
+        return;
+      }
+      const shortcut = shortcutOf(event, isMac);
+      const id = shortcut === null ? undefined : commandFor(shortcuts, shortcut);
+      if (id !== undefined && commandsRef.current.available[id]) {
+        event.preventDefault();
+        commandsRef.current.actions[id]();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isMac, shortcuts]);
+  const paletteEntries: PaletteEntry[] = [...COMMANDS, ...MENU_COMMANDS]
+    .filter((id) => id !== 'palette')
+    .map((id) => {
+      const shortcut = isMenuCommand(id) ? MENU_SHORTCUTS[id] : shortcuts[id];
+      return {
+        id,
+        label: t(`commands.${id}`),
+        shortcut: shortcut === null ? null : formatShortcut(shortcut, isMac),
+        enabled: available[id],
+        run: () => {
+          commandsRef.current.actions[id]();
+        },
+      };
+    });
+
   const selected = state.frames[state.selected] ?? null;
   return (
     <div
@@ -348,6 +531,7 @@ export function Workspace({
             }}
           />
           <Viewer
+            ref={viewerRef}
             frame={selected}
             frameIndex={state.selected}
             result={state.result}
@@ -413,6 +597,14 @@ export function Workspace({
           {t('workspace.drop')}
         </div>
       ) : null}
+      <CommandPalette
+        key={palette}
+        open={paletteOpen}
+        entries={paletteEntries}
+        onClose={() => {
+          setPaletteOpen(false);
+        }}
+      />
       <Modal
         open={project.recovery !== null}
         title={t('project.recoveryTitle')}

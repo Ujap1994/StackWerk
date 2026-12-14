@@ -29,6 +29,7 @@ export default defineConfig({
           { text: 'Getting started', link: '/guide/getting-started' },
           { text: 'Stacking a focus stack', link: '/guide/stacking' },
           { text: 'Projects', link: '/guide/projects' },
+          { text: 'Commands and shortcuts', link: '/guide/commands' },
           { text: 'Settings', link: '/guide/settings' },
         ],
       },

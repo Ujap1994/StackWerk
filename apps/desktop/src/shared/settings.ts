@@ -1,4 +1,5 @@
 import { SAVE_EXTENSIONS, type SaveExtension } from './api';
+import { COMMANDS, isShortcut, type CommandId } from './commands';
 import { LANGUAGE_SETTINGS, type LanguageSetting } from './i18n';
 
 /** Color themes; `system` follows the operating system. */
@@ -64,6 +65,8 @@ export interface Settings {
   readonly panels: PanelWidths;
   /** Project files opened or saved last, newest first. */
   readonly recentProjects: readonly string[];
+  /** Keyboard shortcuts changed by the user (`null`: none). */
+  readonly shortcuts: Readonly<Partial<Record<CommandId, string | null>>>;
   /** `true` once the user acknowledged the pre-release notice on first start. */
   readonly disclaimerAcknowledged: boolean;
 }
@@ -79,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   exportDefaults: { extension: 'tif', depth: 16, colorSpace: 'srgb', stripPersonal: false },
   panels: DEFAULT_PANELS,
   recentProjects: [],
+  shortcuts: {},
   disclaimerAcknowledged: false,
 };
 
@@ -122,6 +126,21 @@ function recent(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((p) => typeof p === 'string' && p !== '')
     ? (value as string[]).slice(0, RECENT_LIMIT)
     : undefined;
+}
+
+/** Changed shortcuts: known commands with a shortcut or `null`; others dropped. */
+function shortcuts(value: unknown): Partial<Record<CommandId, string | null>> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const changes: Partial<Record<CommandId, string | null>> = {};
+  for (const id of COMMANDS) {
+    const shortcut = value[id];
+    if (shortcut === null || isShortcut(shortcut)) {
+      changes[id] = shortcut;
+    }
+  }
+  return changes;
 }
 
 /** Panel widths within their ranges. */
@@ -192,6 +211,10 @@ export function parseSettingsPatch(value: unknown): SettingsPatch {
   const projects = recent(value['recentProjects']);
   if (projects !== undefined) {
     patch.recentProjects = projects;
+  }
+  const keys = shortcuts(value['shortcuts']);
+  if (keys !== undefined) {
+    patch.shortcuts = keys;
   }
   const widths = panels(value['panels']);
   if (widths !== undefined) {

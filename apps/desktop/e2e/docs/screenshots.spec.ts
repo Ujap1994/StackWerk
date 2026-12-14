@@ -144,6 +144,12 @@ test('stacking workflow with the demo stack', async () => {
     await expect(page.getByTestId('compare-tile')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('viewer-tile')).toBeVisible({ timeout: 30_000 });
     await shoot(page, 'workspace-compare');
+    // The command palette.
+    await page.getByTestId('compare').selectOption('off');
+    await page.keyboard.press('ControlOrMeta+K');
+    await page.keyboard.type('zo');
+    await shoot(page, 'command-palette');
+    await page.keyboard.press('Escape');
   } finally {
     await close();
     removeTemp(folder);

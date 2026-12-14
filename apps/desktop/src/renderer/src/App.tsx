@@ -76,6 +76,7 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
         api={api}
         client={client}
         settings={snapshot.settings}
+        onDialog={setDialog}
         welcome={(actions) => (
           <Welcome
             engine={engine}

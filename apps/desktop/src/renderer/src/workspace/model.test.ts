@@ -188,6 +188,15 @@ describe('workspace model', () => {
     const shown = reduce(state, { type: 'show', id: 1 });
     expect(shown.result).toBe(RESULT);
     expect(reduce(state, { type: 'show', id: 9 })).toBe(state);
+    expect(reduce(shown, { type: 'step', by: 1 }).result).toBe(second);
+    expect(reduce(shown, { type: 'step', by: -1 })).toBe(shown);
+    expect(reduce(state, { type: 'step', by: 1 })).toBe(state);
+    expect(
+      reduce(reduce(shown, { type: 'renderStarted' }), { type: 'step', by: 1 }).result,
+    ).toEqual({
+      ...RESULT,
+      full: false,
+    });
     expect(
       reduce(reduce(state, { type: 'renderStarted' }), { type: 'show', id: 1 }).result,
     ).toEqual({ ...third, full: false });

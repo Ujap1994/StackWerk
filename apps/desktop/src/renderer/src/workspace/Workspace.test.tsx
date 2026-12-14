@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeApi, fakeTarget, FakePort } from '../../../../test/fake-renderer';
 import { EngineClient } from '../engine-client';
 import { createI18n } from '../i18n';
+import { LINKS } from '@shared/links';
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings';
 
 import { Workspace } from './Workspace';
@@ -23,12 +24,14 @@ function setup(options: Parameters<typeof fakeApi>[0] = {}, settings: Partial<Se
   const port = new FakePort(() => undefined);
   client.attach(port as unknown as MessagePort);
   const i18n = createI18n();
+  const onDialog = vi.fn();
   const tree = (patch: Partial<Settings>) => (
     <I18nextProvider i18n={i18n}>
       <Workspace
         api={fake.api}
         client={client}
         settings={{ ...DEFAULT_SETTINGS, ...patch }}
+        onDialog={onDialog}
         welcome={(actions) => <div data-testid="welcome">{actions}</div>}
       />
     </I18nextProvider>
@@ -48,7 +51,7 @@ function setup(options: Parameters<typeof fakeApi>[0] = {}, settings: Partial<Se
       port.receive({ type: 'job.event', job, event });
     });
   };
-  return { fake, port, jobs, last, lastOf, reply, rerender };
+  return { fake, port, jobs, last, lastOf, reply, rerender, onDialog };
 }
 
 const FRAMES = ['a.tif', 'b.tif', 'c.tif'].map((name, i) => ({
@@ -1053,5 +1056,155 @@ describe('Workspace', () => {
         expect(ctx.fake.api.project.open).toHaveBeenLastCalledWith(undefined);
       });
     });
+  });
+
+  it('runs commands from shortcuts and the command palette', async () => {
+    const ctx = await imported();
+    const key = (k: string, modifiers: { ctrlKey?: boolean; shiftKey?: boolean } = {}) => {
+      fireEvent.keyDown(document.body, { key: k, ...modifiers });
+    };
+    // Nothing to export yet; an unknown key or a modifier alone does nothing.
+    key('e', { ctrlKey: true });
+    key('q');
+    key('Shift', { shiftKey: true });
+    expect(screen.getByTestId('export-dialog')).not.toHaveAttribute('open');
+    key('.');
+    expect(screen.getAllByTitle('b.tif')[0]).toHaveAttribute('aria-current', 'true');
+    key(',');
+    expect(screen.getAllByTitle('a.tif')[0]).toHaveAttribute('aria-current', 'true');
+    key('x');
+    expect(screen.getByTestId('frame-count')).toHaveTextContent('2 of 3 included');
+    key('x');
+    key('i', { ctrlKey: true });
+    key('I', { ctrlKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(ctx.fake.api.files.open.mock.calls).toEqual([['folder'], ['files'], ['folder']]);
+    });
+    key('F1');
+    expect(ctx.fake.api.app.openExternal).toHaveBeenCalledWith(LINKS.documentation);
+
+    // Render with the keyboard, cancel with Escape, then render every method.
+    key('Enter', { ctrlKey: true });
+    expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'pyramid' });
+    key('Escape');
+    expect(ctx.port.sent.at(-1)).toEqual({
+      type: 'job.cancel',
+      job: ctx.lastOf('stack.render').job,
+    });
+    ctx.reply({ type: 'error', error: { code: 'cancelled', message: 'cancelled' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('render')).toBeEnabled();
+    });
+    key('Enter', { ctrlKey: true, shiftKey: true });
+    const reply = (method: string, id: number, kept: number[]) => {
+      ctx.reply(
+        {
+          type: 'result',
+          result: {
+            width: 100,
+            height: 80,
+            method,
+            preview: `data:${method}`,
+            id,
+            kept,
+            frames: [],
+          },
+        },
+        ctx.lastOf('stack.render').job,
+      );
+    };
+    reply('pyramid', 1, []);
+    await waitFor(() => {
+      expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'depthmap' });
+    });
+    reply('depthmap', 2, [1]);
+    await waitFor(() => {
+      expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'weighted' });
+    });
+    reply('weighted', 3, [1, 2]);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('result-entry')).toHaveLength(3);
+    });
+    // Results: previous and next.
+    key(']');
+    key('[');
+    expect(screen.getByTestId('viewer-image')).toHaveAttribute('src', 'data:depthmap');
+    key('[');
+    key('[');
+    expect(screen.getByTestId('viewer-image')).toHaveAttribute('src', 'data:pyramid');
+    key(']');
+    key(']');
+    expect(screen.getByTestId('viewer-image')).toHaveAttribute('src', 'data:weighted');
+
+    // The viewer: zoom, loupe, contributions, clipping, compare.
+    key('1');
+    expect(screen.getByTestId('zoom')).toHaveTextContent('100 %');
+    key('=');
+    expect(screen.getByTestId('zoom')).toHaveTextContent('125 %');
+    key('-');
+    key('f');
+    expect(screen.getByTestId('zoom')).toHaveTextContent('100 %');
+    key('l');
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'true');
+    key('c');
+    expect(screen.getByTestId('contributions')).toHaveAttribute('aria-pressed', 'true');
+    key('h');
+    expect(screen.getByTestId('clipping')).toBeChecked();
+    key('v');
+    expect(screen.getByTestId('compare')).toHaveValue('split');
+    // Comparing turns the loupe off.
+    key('l');
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'false');
+    key('v');
+    key('v');
+    expect(screen.getByTestId('compare')).toHaveValue('off');
+    key('e', { ctrlKey: true });
+    expect(screen.getByTestId('export-dialog')).toHaveAttribute('open');
+    // With a dialog open, shortcuts rest.
+    key('l');
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(screen.getByTestId('export-dialog')).getByText('Cancel'));
+
+    // Not while typing, and not when a control used the key.
+    fireEvent.keyDown(screen.getByTestId('preset'), { key: 'l' });
+    const used = new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true });
+    used.preventDefault();
+    document.body.dispatchEvent(used);
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'true');
+
+    // The palette finds every command.
+    key('k', { ctrlKey: true });
+    const search = await screen.findByTestId('palette-search');
+    expect(screen.getByTestId('palette')).toHaveAttribute('open');
+    fireEvent.change(search, { target: { value: 'settings' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(ctx.onDialog).toHaveBeenCalledWith('settings');
+    for (const [query, check] of [
+      ['about', () => ctx.onDialog.mock.calls.at(-1)?.[0] === 'about'],
+      ['pre-release', () => ctx.onDialog.mock.calls.at(-1)?.[0] === 'disclaimer'],
+      ['save project as', () => vi.mocked(ctx.fake.api.project.save).mock.calls.length === 1],
+      ['save project', () => vi.mocked(ctx.fake.api.project.save).mock.calls.length === 2],
+      ['open project', () => vi.mocked(ctx.fake.api.project.open).mock.calls.length === 1],
+      ['zoom out', () => screen.getByTestId('zoom').textContent === '80 %'],
+      ['new project', () => screen.queryByTestId('welcome') !== null],
+      ['open files', () => ctx.fake.api.files.open.mock.calls.length === 4],
+    ] as const) {
+      key('k', { ctrlKey: true });
+      const box = await screen.findByTestId('palette-search');
+      fireEvent.change(box, { target: { value: query } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await waitFor(() => {
+        expect(check(), query).toBe(true);
+      });
+    }
+  });
+
+  it('uses the shortcuts from the settings', async () => {
+    await imported(['/s'], { shortcuts: { nextFrame: 'N', previousFrame: null } });
+    fireEvent.keyDown(document.body, { key: '.' });
+    fireEvent.keyDown(document.body, { key: 'n' });
+    expect(screen.getAllByTitle('b.tif')[0]).toHaveAttribute('aria-current', 'true');
+    fireEvent.keyDown(document.body, { key: ',' });
+    expect(screen.getAllByTitle('b.tif')[0]).toHaveAttribute('aria-current', 'true');
   });
 });

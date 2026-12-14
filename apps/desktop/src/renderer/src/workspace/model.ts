@@ -108,6 +108,8 @@ export type Action =
   | { readonly type: 'method'; readonly method: Method }
   | { readonly type: 'dismiss' }
   | { readonly type: 'show'; readonly id: number }
+  /** Shows the result before (-1) or after (1) the shown one. */
+  | { readonly type: 'step'; readonly by: -1 | 1 }
   | { readonly type: 'forgotten'; readonly kept: readonly number[] }
   /** Frames, fusion and selection of a project; `clean` when it is as saved. */
   | { readonly type: 'restore'; readonly project: Project; readonly clean: boolean }
@@ -231,6 +233,11 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
     }
     case 'saved':
       return { ...state, savedProject: action.key };
+    case 'step': {
+      const at = state.history.findIndex((r) => r.id === state.result?.id);
+      const next = state.history[at + action.by];
+      return next === undefined || state.rendering !== null ? state : { ...state, result: next };
+    }
     case 'forgotten': {
       const history = keep(state.history, action.kept);
       const result =

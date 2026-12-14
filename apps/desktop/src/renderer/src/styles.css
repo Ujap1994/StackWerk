@@ -1420,6 +1420,93 @@ button {
   gap: 10px;
 }
 
+/* Command palette ---------------------------------------------------- */
+
+.palette {
+  width: min(560px, 90vw);
+}
+
+.palette__search {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.palette__list {
+  max-height: 50vh;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette__item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.palette__item--active {
+  background: var(--accent-soft);
+}
+
+.palette__item[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.palette__key,
+.shortcuts__key {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.palette__empty {
+  padding: 7px 10px;
+  color: var(--muted);
+}
+
+.shortcuts {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.shortcuts__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+}
+
+.shortcuts__key {
+  min-width: 72px;
+  cursor: pointer;
+}
+
+.shortcuts__key--recording {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .recent {
   display: flex;
   flex-direction: column;
