@@ -79,6 +79,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
+  // Closing with unsaved frames asks first: tests answer "Don't Save".
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
+  });
   return {
     app,
     page,

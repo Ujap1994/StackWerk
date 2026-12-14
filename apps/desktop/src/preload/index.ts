@@ -9,11 +9,13 @@ import {
   ENGINE_PORT_MESSAGE,
   IPC,
   type AppInfo,
+  type DiscardChoice,
   type SettingsSnapshot,
   type StackWerkApi,
   type Unsubscribe,
 } from '@shared/api';
 import type { EngineStatus } from '@shared/engine';
+import type { OpenedProject, Recovery } from '@shared/project';
 
 /**
  * Subscribes to a main-process event. The payload type is fixed by the
@@ -47,6 +49,27 @@ export const api: StackWerkApi = {
     saveAs: (defaultPath, extension) =>
       ipcRenderer.invoke(IPC.filesSaveAs, defaultPath, extension) as Promise<string | null>,
     pathFor: (file) => webUtils.getPathForFile(file),
+  },
+  project: {
+    open: (path) => ipcRenderer.invoke(IPC.projectOpen, path) as Promise<OpenedProject | null>,
+    save: (project, path) =>
+      ipcRenderer.invoke(IPC.projectSave, project, path) as Promise<string | null>,
+    confirmDiscard: (name) =>
+      ipcRenderer.invoke(IPC.projectConfirm, name) as Promise<DiscardChoice>,
+    autosave: (recovery) => {
+      ipcRenderer.send(IPC.projectAutosave, recovery);
+    },
+    recovery: () =>
+      ipcRenderer.invoke(IPC.projectRecovery) as Promise<
+        (Recovery & { readonly missing: readonly string[] }) | null
+      >,
+    setState: (state) => {
+      ipcRenderer.send(IPC.projectState, state);
+    },
+    close: () => {
+      ipcRenderer.send(IPC.projectClose);
+    },
+    onOpenPath: (listener) => subscribe(IPC.projectOpenPath, listener),
   },
   log: (level, message) => {
     ipcRenderer.send(IPC.logWrite, level, message);

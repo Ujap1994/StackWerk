@@ -74,3 +74,6 @@ Settings are saved in a small file `settings.json` in your user profile:
 
 Deleting this file resets every setting and shows the pre-release notice
 again on the next start.
+
+The same folder holds the log file and, while StackWerk runs with unsaved
+changes, `recovery.stackwerk` (see [Projects](./projects.md#after-a-crash)).

@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source frame (aligned and cropped like the result) or another result, with
   synced zoom and full-resolution detail in both (new `frame.tile` job, which
   aligns only the requested region of a frame).
+- **Projects** (`.stackwerk` files): New, Open, Open Recent, Save and Save As
+  in the File menu and on the start screen; frame paths relative to the
+  project; the window title shows the project and unsaved changes, and
+  StackWerk asks before they are lost. A recovery copy of unsaved work is
+  offered again after a crash.
 
 ### Changed
 
@@ -45,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the system asks for reduced motion.
 - Importing reads several frames at the same time (within the memory budget)
   and measures their sharpness.
+- **Clear** in the frame list starts a new project and asks first when there
+  are unsaved changes.
 - Including, leaving out, reordering or adding frames no longer discards the
   shown result, and a cancelled or failed render shows the previous result
   in full again.

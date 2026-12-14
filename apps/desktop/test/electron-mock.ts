@@ -26,6 +26,21 @@ export class FakeBrowserWindow extends EventEmitter {
   show = vi.fn();
   restore = vi.fn();
   focus = vi.fn();
+  setTitle = vi.fn();
+  setDocumentEdited = vi.fn();
+  /** Like Electron: `close` handlers may prevent the window from closing. */
+  close = vi.fn(() => {
+    let prevented = false as boolean;
+    this.emit('close', {
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    if (!prevented) {
+      this.destroyed = true;
+      this.emit('closed');
+    }
+  });
 
   constructor(readonly options: Record<string, unknown>) {
     super();
@@ -138,6 +153,7 @@ export const dialog = {
   showSaveDialog: vi.fn((..._args: unknown[]) =>
     Promise.resolve({ canceled: true, filePath: undefined as string | undefined }),
   ),
+  showMessageBox: vi.fn((..._args: unknown[]) => Promise.resolve({ response: 2 })),
 };
 export const webUtils = { getPathForFile: vi.fn((..._args: unknown[]) => '/dropped/file.tif') };
 
@@ -164,5 +180,6 @@ export function resetElectron(): void {
   net.fetch.mockReset();
   dialog.showOpenDialog.mockClear();
   dialog.showSaveDialog.mockClear();
+  dialog.showMessageBox.mockClear();
   webUtils.getPathForFile.mockClear();
 }

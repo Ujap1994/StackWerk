@@ -105,7 +105,9 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByText('Add…'));
     expect(fake.api.files.open).toHaveBeenLastCalledWith('files');
     fireEvent.click(screen.getByText('Clear'));
-    expect(screen.getByTestId('welcome')).toBeInTheDocument();
+    // Unsaved frames: the user is asked first.
+    expect(await screen.findByTestId('welcome')).toBeInTheDocument();
+    expect(fake.api.project.confirmDiscard).toHaveBeenCalledWith(null);
   });
 
   it('handles empty selections, empty folders and drops', async () => {
@@ -790,8 +792,8 @@ describe('Workspace', () => {
 
     // Clearing the frames frees the results in the engine too.
     fireEvent.click(screen.getByText('Clear'));
+    expect(await screen.findByTestId('welcome')).toBeInTheDocument();
     expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [1, 3] } });
-    expect(screen.getByTestId('welcome')).toBeInTheDocument();
   });
 
   it('compares the result with the selected frame and other results', async () => {
@@ -843,5 +845,213 @@ describe('Workspace', () => {
     // A frame that is not in the result cannot be compared.
     fireEvent.click(screen.getAllByTitle('b.tif')[0]!);
     expect(options()).toEqual(['Weighted']);
+  });
+
+  describe('projects', () => {
+    const projectOf = (paths: string[], selected = 0) => ({
+      frames: paths.map((path) => ({ path, included: path !== '/s/b.tif' })),
+      fusion: { preset: null, method: 'weighted' as const },
+      selected,
+    });
+    const framesFor = (paths: string[]) => FRAMES.filter((f) => paths.includes(f.path));
+
+    it('restores the last session after a crash', async () => {
+      const ctx = setup({
+        recovery: {
+          path: '/p/Bee.stackwerk',
+          project: projectOf(['/s/a.tif', '/s/c.tif', '/s/gone.tif'], 1),
+          missing: ['/s/gone.tif'],
+        },
+      });
+      const dialog = await screen.findByTestId('recovery');
+      await waitFor(() => {
+        expect(dialog).toHaveAttribute('open');
+      });
+      expect(dialog).toHaveTextContent('3 frames');
+      fireEvent.click(screen.getByTestId('recovery-restore'));
+      await waitFor(() => {
+        expect(ctx.last()).toMatchObject({
+          method: 'stack.import',
+          params: { paths: ['/s/a.tif', '/s/c.tif'] },
+        });
+      });
+      ctx.reply({ type: 'result', result: { frames: framesFor(['/s/a.tif', '/s/c.tif']) } });
+      expect(await screen.findByTestId('banner')).toHaveTextContent(
+        'Missing frames were left out: gone.tif',
+      );
+      expect(screen.getByTestId('viewer-caption')).toHaveTextContent('Frame 2 · c.tif');
+      expect(screen.getByRole('radio', { name: /Weighted/ })).toBeChecked();
+      // Restored work is unsaved: it is kept as a recovery copy again.
+      await waitFor(() => {
+        expect(ctx.fake.api.project.setState).toHaveBeenLastCalledWith({
+          name: 'Bee',
+          dirty: true,
+        });
+      });
+      await waitFor(
+        () => {
+          expect(ctx.fake.api.project.autosave).toHaveBeenLastCalledWith({
+            path: '/p/Bee.stackwerk',
+            project: expect.objectContaining({ selected: 1 }) as unknown,
+          });
+        },
+        { timeout: 3000 },
+      );
+    });
+
+    it('discards the last session', async () => {
+      const ctx = setup({
+        recovery: { path: null, project: projectOf(['/s/a.tif']), missing: [] },
+      });
+      fireEvent.click(await screen.findByTestId('recovery-discard'));
+      expect(ctx.fake.api.project.autosave).toHaveBeenCalledWith(null);
+      expect(screen.getByTestId('recovery')).not.toHaveAttribute('open');
+    });
+
+    it('keeps no recovery copy without unsaved work', async () => {
+      const ctx = setup();
+      await waitFor(
+        () => {
+          expect(ctx.fake.api.project.autosave).toHaveBeenCalledWith(null);
+        },
+        { timeout: 3000 },
+      );
+    });
+
+    it('saves, opens and asks before unsaved work is lost', async () => {
+      const ctx = await imported();
+      const { api } = ctx.fake;
+      await waitFor(() => {
+        expect(api.project.setState).toHaveBeenLastCalledWith({ name: null, dirty: true });
+      });
+      // Save a new project: Save As; cancelled first.
+      act(() => {
+        ctx.fake.menu('saveProject');
+      });
+      await waitFor(() => {
+        expect(api.project.save).toHaveBeenCalledWith(expect.anything(), null);
+      });
+      vi.mocked(api.project.save).mockResolvedValueOnce('/p/Bee.stackwerk');
+      act(() => {
+        ctx.fake.menu('saveProjectAs');
+      });
+      expect(await screen.findByTestId('banner')).toHaveTextContent(
+        'Saved project /p/Bee.stackwerk',
+      );
+      await waitFor(() => {
+        expect(api.project.setState).toHaveBeenLastCalledWith({ name: 'Bee', dirty: false });
+      });
+      // Saving again uses the same file.
+      act(() => {
+        ctx.fake.menu('saveProject');
+      });
+      await waitFor(() => {
+        expect(api.project.save).toHaveBeenLastCalledWith(
+          expect.objectContaining({ selected: 0 }),
+          '/p/Bee.stackwerk',
+        );
+      });
+
+      // Opening: cancelled, failing, then a project.
+      act(() => {
+        ctx.fake.menu('openProject');
+      });
+      await waitFor(() => {
+        expect(api.project.open).toHaveBeenCalledWith(undefined);
+      });
+      vi.mocked(api.project.open).mockRejectedValueOnce(new Error('not a project'));
+      act(() => {
+        ctx.fake.openPath('/p/Broken.stackwerk');
+      });
+      expect(await screen.findByText(/could not be opened: not a project/)).toBeInTheDocument();
+      vi.mocked(api.project.open).mockRejectedValueOnce('odd');
+      act(() => {
+        ctx.fake.openPath('/p/Odd.stackwerk');
+      });
+      expect(await screen.findByText(/could not be opened: odd/)).toBeInTheDocument();
+      vi.mocked(api.project.open).mockResolvedValueOnce({
+        path: '/p/Moss.stackwerk',
+        project: projectOf(['/s/c.tif', '/s/b.tif']),
+        missing: [],
+      });
+      act(() => {
+        ctx.fake.openPath('/p/Moss.stackwerk');
+      });
+      await waitFor(() => {
+        expect(ctx.last()).toMatchObject({
+          method: 'stack.import',
+          params: { paths: ['/s/c.tif', '/s/b.tif'] },
+        });
+      });
+      ctx.reply({ type: 'result', result: { frames: framesFor(['/s/b.tif', '/s/c.tif']) } });
+      await waitFor(() => {
+        expect(api.project.setState).toHaveBeenLastCalledWith({ name: 'Moss', dirty: false });
+      });
+      expect(screen.getByTestId('frame-count')).toHaveTextContent('1 of 2 included');
+
+      // Changes: each command asks first.
+      fireEvent.click(screen.getByLabelText('Include b.tif'));
+      vi.mocked(api.project.confirmDiscard).mockResolvedValueOnce('cancel');
+      act(() => {
+        ctx.fake.menu('newProject');
+      });
+      await waitFor(() => {
+        expect(api.project.confirmDiscard).toHaveBeenLastCalledWith('Moss');
+      });
+      expect(screen.getByTestId('filmstrip')).toBeInTheDocument();
+      // Save first, but the save is cancelled: nothing is replaced.
+      vi.mocked(api.project.confirmDiscard).mockResolvedValueOnce('save');
+      vi.mocked(api.project.save).mockResolvedValueOnce(null);
+      act(() => {
+        ctx.fake.menu('openProject');
+      });
+      await waitFor(() => {
+        expect(api.project.save).toHaveBeenLastCalledWith(expect.anything(), '/p/Moss.stackwerk');
+      });
+      expect(api.project.open).toHaveBeenCalledTimes(4);
+      // Closing, but not now.
+      vi.mocked(api.project.confirmDiscard).mockResolvedValueOnce('cancel');
+      act(() => {
+        ctx.fake.menu('close');
+      });
+      await waitFor(() => {
+        expect(api.project.confirmDiscard).toHaveBeenCalledTimes(3);
+      });
+      expect(api.project.close).not.toHaveBeenCalled();
+      // Save first, then close the window.
+      vi.mocked(api.project.confirmDiscard).mockResolvedValueOnce('save');
+      act(() => {
+        ctx.fake.menu('close');
+      });
+      await waitFor(() => {
+        expect(api.project.close).toHaveBeenCalled();
+      });
+      // A new project after discarding the changes.
+      fireEvent.click(screen.getByLabelText('Include b.tif'));
+      act(() => {
+        ctx.fake.menu('newProject');
+      });
+      expect(await screen.findByTestId('welcome')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(api.project.setState).toHaveBeenLastCalledWith({ name: null, dirty: false });
+      });
+      // Other menu actions are not about projects.
+      act(() => {
+        ctx.fake.menu('about');
+      });
+    });
+
+    it('opens projects from the start screen', async () => {
+      const ctx = setup({}, { recentProjects: ['/p/Bee.stackwerk', '/p/Moss.stackwerk'] });
+      expect(screen.getByTestId('recent-projects')).toHaveTextContent('BeeMoss');
+      fireEvent.click(screen.getByText('Moss'));
+      await waitFor(() => {
+        expect(ctx.fake.api.project.open).toHaveBeenCalledWith('/p/Moss.stackwerk');
+      });
+      fireEvent.click(screen.getByTestId('open-project'));
+      await waitFor(() => {
+        expect(ctx.fake.api.project.open).toHaveBeenLastCalledWith(undefined);
+      });
+    });
   });
 });

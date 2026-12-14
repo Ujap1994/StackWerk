@@ -7,22 +7,29 @@ import { LINKS } from '@shared/links';
 import { buildMenuTemplate, type MenuOptions } from './menu';
 
 function build(
-  overrides: Partial<Omit<MenuOptions, 'onAction' | 'onLanguage' | 'onOpenUrl'>> = {},
+  overrides: Partial<
+    Omit<MenuOptions, 'onAction' | 'onLanguage' | 'onOpenUrl' | 'onOpenRecent' | 'onClearRecent'>
+  > = {},
 ) {
   const onAction = vi.fn();
   const onLanguage = vi.fn();
   const onOpenUrl = vi.fn();
+  const onOpenRecent = vi.fn();
+  const onClearRecent = vi.fn();
   const template = buildMenuTemplate({
     t: createTranslator('en'),
     isMac: true,
     isPackaged: true,
     language: 'system',
+    recent: [],
     onAction,
     onLanguage,
     onOpenUrl,
+    onOpenRecent,
+    onClearRecent,
     ...overrides,
   });
-  return { template, onAction, onLanguage, onOpenUrl };
+  return { template, onAction, onLanguage, onOpenUrl, onOpenRecent, onClearRecent };
 }
 
 function items(menu: MenuItemConstructorOptions | undefined): MenuItemConstructorOptions[] {
@@ -57,7 +64,7 @@ describe('application menu', () => {
       'Window',
       'Help',
     ]);
-    expect(items(template[1]).map((item) => item.role)).toEqual(['close']);
+    expect(items(template[1]).at(-1)?.role).toBe('close');
     expect(items(template[4]).map((item) => item.role)).toEqual([
       'minimize',
       'zoom',
@@ -82,6 +89,28 @@ describe('application menu', () => {
     click(find(template, ['Help', 'Pre-release Notice']));
     expect(onAction.mock.calls).toEqual([['about'], ['settings'], ['disclaimer']]);
     expect(find(template, ['StackWerk', 'Settings…']).accelerator).toBe('CmdOrCtrl+,');
+  });
+
+  it('opens, saves and remembers projects', () => {
+    const { template, onAction, onOpenRecent, onClearRecent } = build({
+      recent: ['/p/Bee.stackwerk', '/p/Moss.stackwerk'],
+    });
+    for (const label of ['New Project', 'Open Project…', 'Save Project', 'Save Project As…']) {
+      click(find(template, ['File', label]));
+    }
+    expect(onAction.mock.calls).toEqual([
+      ['newProject'],
+      ['openProject'],
+      ['saveProject'],
+      ['saveProjectAs'],
+    ]);
+    expect(find(template, ['File', 'Save Project As…']).accelerator).toBe('CmdOrCtrl+Shift+S');
+    click(find(template, ['File', 'Open Recent', '/p/Moss.stackwerk']));
+    click(find(template, ['File', 'Open Recent', 'Clear Menu']));
+    expect(onOpenRecent).toHaveBeenCalledWith('/p/Moss.stackwerk');
+    expect(onClearRecent).toHaveBeenCalled();
+    const empty = items(find(build().template, ['File', 'Open Recent']));
+    expect(empty).toEqual([{ label: 'No Recent Projects', enabled: false }]);
   });
 
   it('opens the project pages', () => {

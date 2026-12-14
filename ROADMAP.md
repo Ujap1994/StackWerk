@@ -512,7 +512,7 @@ Goal: a modern, fluid, self-explanatory interface.
       compare (result vs. source frame vs. another method) with synced zoom,
       histogram, clipping warning, depth-map overlay.
 - [x] Render several methods, flip between them, keep a result history.
-- [ ] Project files (`.stackwerk`), autosave, recent projects, crash recovery.
+- [x] Project files (`.stackwerk`), autosave, recent projects, crash recovery.
 - [ ] Command palette, customizable shortcuts, context menus, tooltips with
       short explanations, inline help.
 - [ ] Onboarding: first-start tour and a built-in synthetic demo stack.

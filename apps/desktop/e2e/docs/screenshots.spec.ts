@@ -3,7 +3,7 @@
  * (docs/public/screenshots). Run with `npm run docs:screenshots`.
  * Every picture comes from a fresh, isolated profile with neutral content.
  */
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -44,6 +44,50 @@ test('about dialog', async () => {
   await page.getByTestId('open-about').click();
   await shoot(page, 'about-dialog');
   await close();
+});
+
+test('start screen with recent projects', async () => {
+  const { page, close } = await launchApp({
+    settings: {
+      recentProjects: [
+        '/Pictures/StackWerk Demo/Hoverfly.stackwerk',
+        '/Pictures/StackWerk Demo/Moss.stackwerk',
+        '/Pictures/StackWerk Demo/Quartz.stackwerk',
+      ],
+    },
+  });
+  await waitForEngine(page);
+  await shoot(page, 'start-recent-projects');
+  await close();
+});
+
+test('restoring a session after a crash', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'stackwerk-docs-'));
+  writeFileSync(
+    join(profile, 'settings.json'),
+    JSON.stringify({ language: 'en', disclaimerAcknowledged: true }),
+  );
+  writeFileSync(
+    join(profile, 'recovery.stackwerk'),
+    JSON.stringify({
+      path: null,
+      project: {
+        format: 'stackwerk-project',
+        version: 1,
+        frames: Array.from({ length: 12 }, (_, i) => ({
+          path: join(profile, `StackWerk Demo ${String(i + 1).padStart(2, '0')}.tif`),
+          included: true,
+        })),
+        fusion: { preset: 'insects', method: 'pyramid' },
+        selected: 0,
+      },
+    }),
+  );
+  const { page, close } = await launchApp({ userDataDir: profile });
+  await page.getByTestId('recovery').waitFor();
+  await shoot(page, 'project-recovery');
+  await close();
+  removeTemp(profile);
 });
 
 test('settings in German', async () => {

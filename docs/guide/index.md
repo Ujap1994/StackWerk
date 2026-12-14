@@ -48,4 +48,5 @@ What works in this version:
 
 - [Install StackWerk](./installation) on your computer.
 - Take the [tour of the main window](./getting-started).
+- [Stack your first focus stack](./stacking) and keep it as a [project](./projects).
 - Choose your [language, appearance and more](./settings).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SETTINGS, parseSettingsPatch, settingsFrom } from './settings';
+import { DEFAULT_SETTINGS, parseSettingsPatch, settingsFrom, withRecent } from './settings';
 
 describe('settings', () => {
   it('reads valid values', () => {
@@ -69,6 +69,23 @@ describe('settings', () => {
     ]) {
       expect(parseSettingsPatch(bad)).toEqual({});
     }
+  });
+
+  it('reads recent projects and keeps the newest first', () => {
+    expect(parseSettingsPatch({ recentProjects: ['/a.stackwerk'] })).toEqual({
+      recentProjects: ['/a.stackwerk'],
+    });
+    const many = Array.from({ length: 12 }, (_, i) => `/p${i}.stackwerk`);
+    expect(parseSettingsPatch({ recentProjects: many }).recentProjects).toHaveLength(10);
+    for (const bad of [
+      { recentProjects: '/a' },
+      { recentProjects: ['/a', ''] },
+      { recentProjects: [3] },
+    ]) {
+      expect(parseSettingsPatch(bad)).toEqual({});
+    }
+    expect(withRecent(['/a', '/b', '/c'], '/b')).toEqual(['/b', '/a', '/c']);
+    expect(withRecent(many, '/new')).toEqual(['/new', ...many.slice(0, 9)]);
   });
 
   it.each([null, 'text', 42, ['de']])('ignores %j', (value) => {

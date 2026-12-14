@@ -10,7 +10,11 @@ export interface MenuOptions {
   readonly isPackaged: boolean;
   /** The current language setting (checked in the Language menu). */
   readonly language: LanguageSetting;
+  /** Project files for Open Recent, newest first. */
+  readonly recent: readonly string[];
   readonly onAction: (action: MenuAction) => void;
+  readonly onOpenRecent: (path: string) => void;
+  readonly onClearRecent: () => void;
   readonly onLanguage: (language: LanguageSetting) => void;
   readonly onOpenUrl: (url: string) => void;
 }
@@ -19,7 +23,7 @@ const separator: MenuItemConstructorOptions = { type: 'separator' };
 
 /** The native application menu, translated into the UI language. */
 export function buildMenuTemplate(options: MenuOptions): MenuItemConstructorOptions[] {
-  const { t, isMac, isPackaged, language, onAction, onLanguage, onOpenUrl } = options;
+  const { t, isMac, isPackaged, language, recent, onAction, onLanguage, onOpenUrl } = options;
   const action = (label: string, name: MenuAction, accelerator?: string) => ({
     label,
     ...(accelerator === undefined ? {} : { accelerator }),
@@ -59,11 +63,42 @@ export function buildMenuTemplate(options: MenuOptions): MenuItemConstructorOpti
     ],
   };
 
+  const recentMenu: MenuItemConstructorOptions = {
+    label: t('menu.openRecent'),
+    submenu:
+      recent.length === 0
+        ? [{ label: t('menu.noRecent'), enabled: false }]
+        : [
+            ...recent.map((path) => ({
+              label: path,
+              click: () => {
+                options.onOpenRecent(path);
+              },
+            })),
+            separator,
+            {
+              label: t('menu.clearRecent'),
+              click: () => {
+                options.onClearRecent();
+              },
+            },
+          ],
+  };
+  const projectItems: MenuItemConstructorOptions[] = [
+    action(t('menu.newProject'), 'newProject', 'CmdOrCtrl+N'),
+    action(t('menu.openProject'), 'openProject', 'CmdOrCtrl+O'),
+    recentMenu,
+    separator,
+    action(t('menu.saveProject'), 'saveProject', 'CmdOrCtrl+S'),
+    action(t('menu.saveProjectAs'), 'saveProjectAs', 'CmdOrCtrl+Shift+S'),
+    separator,
+  ];
   const fileMenu: MenuItemConstructorOptions = {
     label: t('menu.file'),
     submenu: isMac
-      ? [{ label: t('menu.closeWindow'), role: 'close' }]
+      ? [...projectItems, { label: t('menu.closeWindow'), role: 'close' }]
       : [
+          ...projectItems,
           action(t('menu.settings'), 'settings', 'CmdOrCtrl+,'),
           separator,
           { label: t('menu.closeWindow'), role: 'close' },

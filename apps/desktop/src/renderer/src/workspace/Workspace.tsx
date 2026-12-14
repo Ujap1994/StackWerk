@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { StackWerkApi } from '@shared/api';
+import { projectName } from '@shared/project';
 import { DEFAULT_PANELS, PANEL_RANGE, type PanelWidths, type Settings } from '@shared/settings';
 
+import { Modal } from '../components/Modal';
 import { Splitter } from '../components/Splitter';
 import type { EngineClient } from '../engine-client';
 import { shares, type DepthMap } from './contribution';
@@ -12,6 +14,7 @@ import { Filmstrip } from './Filmstrip';
 import type { HistogramData } from './Histogram';
 import { Inspector } from './Inspector';
 import { fraction, includedPaths, resultFrames } from './model';
+import { useProject, type ProjectControls } from './use-project';
 import { useWorkspace } from './use-workspace';
 import { fusionLabel } from './labels';
 import { Viewer, type CompareSource, type ContributionView } from './Viewer';
@@ -154,6 +157,37 @@ export function Workspace({
     return state.frames.map((_, i) => share.get(i));
   }, [map, state.frames, resultPaths]);
 
+  // The session as a project; clearing it also frees the engine's results.
+  const project = useProject(api, workspace, () => {
+    workspace.forget(state.history.map((r) => r.id));
+    dispatch({ type: 'clear' });
+  });
+  // Menu commands use the newest project controls.
+  const controlsRef = useRef<ProjectControls>(project);
+  useEffect(() => {
+    controlsRef.current = project;
+  });
+  useEffect(() => {
+    const stopMenu = api.app.onMenuAction((action) => {
+      const current = controlsRef.current;
+      const commands: Partial<Record<typeof action, () => Promise<unknown>>> = {
+        newProject: current.create,
+        openProject: () => current.open(),
+        saveProject: () => current.save(false),
+        saveProjectAs: () => current.save(true),
+        close: current.close,
+      };
+      void commands[action]?.();
+    });
+    const stopOpen = api.project.onOpenPath((path) => {
+      void controlsRef.current.open(path);
+    });
+    return () => {
+      stopMenu();
+      stopOpen();
+    };
+  }, [api]);
+
   const open = (kind: 'files' | 'folder'): void => {
     void api.files.open(kind).then((paths) => workspace.importPaths(paths));
   };
@@ -193,7 +227,40 @@ export function Workspace({
         >
           {t('workspace.openFolder')}
         </button>
+        <button
+          type="button"
+          className="button"
+          data-testid="open-project"
+          disabled={busy}
+          onClick={() => {
+            void project.open();
+          }}
+        >
+          {t('workspace.openProject')}
+        </button>
       </div>
+      {settings.recentProjects.length > 0 ? (
+        <div className="recent" data-testid="recent-projects">
+          <span className="recent__title">{t('project.openRecent')}</span>
+          <ul className="recent__list">
+            {settings.recentProjects.slice(0, 5).map((file) => (
+              <li key={file}>
+                <button
+                  type="button"
+                  className="link-button recent__item"
+                  title={file}
+                  disabled={busy}
+                  onClick={() => {
+                    void project.open(file);
+                  }}
+                >
+                  {projectName(file)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {state.importing !== null ? (
         <div className="progress" data-testid="import-progress">
           <progress max={1} value={fraction(state.importing)} />
@@ -252,11 +319,12 @@ export function Workspace({
             disabled={busy}
             contributions={frameShares}
             dispatch={(action) => {
-              // Clearing the frames also frees the results in the engine.
+              // Clearing the frames starts a new project.
               if (action.type === 'clear') {
-                workspace.forget(state.history.map((r) => r.id));
+                void project.create();
+              } else {
+                dispatch(action);
               }
-              dispatch(action);
             }}
             onAdd={() => {
               open('files');
@@ -345,6 +413,39 @@ export function Workspace({
           {t('workspace.drop')}
         </div>
       ) : null}
+      <Modal
+        open={project.recovery !== null}
+        title={t('project.recoveryTitle')}
+        dismissable={false}
+        testId="recovery"
+      >
+        <p>
+          {t('project.recoveryText', { count: project.recovery?.copy.project.frames.length ?? 0 })}
+        </p>
+        <div className="modal__actions">
+          {/* Restore first: the default (focused) choice keeps the work. */}
+          <button
+            type="button"
+            className="button button--primary"
+            data-testid="recovery-restore"
+            onClick={() => {
+              void project.recovery?.restore();
+            }}
+          >
+            {t('project.restore')}
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-testid="recovery-discard"
+            onClick={() => {
+              project.recovery?.discard();
+            }}
+          >
+            {t('project.discard')}
+          </button>
+        </div>
+      </Modal>
       <ExportDialog
         open={exporting}
         hasDepthMap={state.result?.method === 'depthmap'}

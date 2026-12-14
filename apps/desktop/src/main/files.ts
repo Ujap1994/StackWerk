@@ -1,6 +1,8 @@
 import { dialog, type BrowserWindow } from 'electron';
 
-import type { OpenKind, SaveExtension } from '@shared/api';
+import type { DiscardChoice, OpenKind, SaveExtension } from '@shared/api';
+import type { Translate } from '@shared/i18n';
+import { PROJECT_EXTENSION } from '@shared/project';
 
 /** Extensions offered in the open dialog (RAW formats included). */
 export const IMAGE_EXTENSIONS = [
@@ -59,4 +61,46 @@ export async function saveAs(
     filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
   });
   return result.canceled || result.filePath === '' ? null : result.filePath;
+}
+
+/** Asks for a project file to open; `null` if cancelled. */
+export async function openProjectDialog(
+  window: BrowserWindow,
+  t: Translate,
+): Promise<string | null> {
+  const result = await dialog.showOpenDialog(window, {
+    properties: ['openFile'],
+    filters: [{ name: t('project.fileType'), extensions: [PROJECT_EXTENSION] }],
+  });
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+}
+
+/** Asks where to save a project; `null` if cancelled. */
+export async function saveProjectDialog(
+  window: BrowserWindow,
+  t: Translate,
+): Promise<string | null> {
+  const result = await dialog.showSaveDialog(window, {
+    defaultPath: `${t('project.untitled')}.${PROJECT_EXTENSION}`,
+    filters: [{ name: t('project.fileType'), extensions: [PROJECT_EXTENSION] }],
+  });
+  return result.canceled || result.filePath === '' ? null : result.filePath;
+}
+
+/** Asks whether to save the changes of project `name` (a new one for `null`) first. */
+export async function confirmDiscard(
+  window: BrowserWindow,
+  t: Translate,
+  name: string | null,
+): Promise<DiscardChoice> {
+  const choices: DiscardChoice[] = ['save', 'discard', 'cancel'];
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    message: name === null ? t('project.saveNew') : t('project.saveChanges', { name }),
+    detail: t('project.lost'),
+    buttons: [t('project.save'), t('project.dontSave'), t('project.cancel')],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  return choices[response] ?? 'cancel';
 }

@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import {
   ENGINE_PORT_MESSAGE,
   type AppInfo,
+  type DiscardChoice,
   type MenuAction,
   type SettingsSnapshot,
   type StackWerkApi,
@@ -11,6 +12,7 @@ import {
   type SaveExtension,
 } from '@shared/api';
 import type { EngineInfo, EngineStatus } from '@shared/engine';
+import type { OpenedProject, Project, Recovery } from '@shared/project';
 import { effectiveLanguage, type Language } from '@shared/i18n';
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings';
 
@@ -52,6 +54,7 @@ export function fakeApi(
     status?: EngineStatus;
     open?: string[];
     saveAs?: string | null;
+    recovery?: (Recovery & { readonly missing: readonly string[] }) | null;
   } = {},
 ) {
   const system = options.system ?? 'en';
@@ -70,6 +73,7 @@ export function fakeApi(
   const menu = new Set<Listener<MenuAction>>();
   const changed = new Set<Listener<SettingsSnapshot>>();
   const statuses = new Set<Listener<EngineStatus>>();
+  const openPaths = new Set<Listener<string>>();
   const subscribe =
     <T>(set: Set<Listener<T>>) =>
     (listener: Listener<T>) => {
@@ -99,6 +103,16 @@ export function fakeApi(
       ),
       pathFor: vi.fn((file: File) => `/dropped/${file.name}`),
     },
+    project: {
+      open: vi.fn((_path?: string) => Promise.resolve<OpenedProject | null>(null)),
+      save: vi.fn((_project: Project, path: string | null) => Promise.resolve(path)),
+      confirmDiscard: vi.fn((_name: string | null) => Promise.resolve<DiscardChoice>('discard')),
+      autosave: vi.fn(),
+      recovery: vi.fn(() => Promise.resolve(options.recovery ?? null)),
+      setState: vi.fn(),
+      close: vi.fn(),
+      onOpenPath: subscribe(openPaths),
+    },
     log: vi.fn(),
     engine: {
       status: vi.fn(() => Promise.resolve(currentStatus)),
@@ -116,11 +130,14 @@ export function fakeApi(
       settings = { ...settings, ...patch };
       for (const listener of changed) listener(snapshot());
     },
+    openPath: (path: string) => {
+      for (const listener of openPaths) listener(path);
+    },
     setStatus: (next: EngineStatus) => {
       currentStatus = next;
       for (const listener of statuses) listener(next);
     },
-    listenerCount: () => menu.size + changed.size + statuses.size,
+    listenerCount: () => menu.size + changed.size + statuses.size + openPaths.size,
   };
 }
 

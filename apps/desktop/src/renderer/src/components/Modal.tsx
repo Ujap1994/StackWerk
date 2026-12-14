@@ -5,7 +5,8 @@ export interface ModalProps {
   readonly title: string;
   /** `false` for notices that must be acknowledged (no Escape, no backdrop click). */
   readonly dismissable?: boolean;
-  readonly onClose: () => void;
+  /** Called when the user dismisses the dialog (not needed when it cannot be). */
+  readonly onClose?: () => void;
   readonly testId: string;
   readonly className?: string;
   readonly children: ReactNode;
@@ -46,12 +47,12 @@ export function Modal({
       onCancel={(event) => {
         event.preventDefault();
         if (dismissable) {
-          onClose();
+          onClose?.();
         }
       }}
       onClick={(event) => {
         if (dismissable && event.target === event.currentTarget) {
-          onClose();
+          onClose?.();
         }
       }}
     >

@@ -4,19 +4,17 @@
  * is unit-tested.
  */
 import type { JobStage } from '@shared/engine';
+import { PRESET_METHOD, type FusionChoice, type Method, type Preset } from '@shared/fusion';
+import type { Project } from '@shared/project';
 
-export const PRESETS = ['insects', 'minerals', 'flowers', 'product'] as const;
-export type Preset = (typeof PRESETS)[number];
-export const METHODS = ['pyramid', 'depthmap', 'weighted'] as const;
-export type Method = (typeof METHODS)[number];
-
-/** The method each preset uses (crates/stackwerk-fuse/src/preset.rs). */
-export const PRESET_METHOD: Record<Preset, Method> = {
-  insects: 'pyramid',
-  minerals: 'depthmap',
-  flowers: 'weighted',
-  product: 'depthmap',
-};
+export {
+  METHODS,
+  PRESET_METHOD,
+  PRESETS,
+  type FusionChoice,
+  type Method,
+  type Preset,
+} from '@shared/fusion';
 
 export interface Frame {
   readonly path: string;
@@ -35,11 +33,6 @@ export interface Progress {
   readonly stage: JobStage;
   readonly done: number;
   readonly total: number;
-}
-
-export interface FusionChoice {
-  readonly preset: Preset | null;
-  readonly method: Method;
 }
 
 export interface RenderResult {
@@ -79,6 +72,8 @@ export interface WorkspaceState {
   readonly fusion: FusionChoice;
   readonly error: string | null;
   readonly notice: string | null;
+  /** The project as last opened or saved (see [`projectKey`]); '' for a new one. */
+  readonly savedProject: string;
 }
 
 export const INITIAL_STATE: WorkspaceState = {
@@ -91,6 +86,7 @@ export const INITIAL_STATE: WorkspaceState = {
   fusion: { preset: 'insects', method: 'pyramid' },
   error: null,
   notice: null,
+  savedProject: '',
 };
 
 export type Action =
@@ -112,7 +108,11 @@ export type Action =
   | { readonly type: 'method'; readonly method: Method }
   | { readonly type: 'dismiss' }
   | { readonly type: 'show'; readonly id: number }
-  | { readonly type: 'forgotten'; readonly kept: readonly number[] };
+  | { readonly type: 'forgotten'; readonly kept: readonly number[] }
+  /** Frames, fusion and selection of a project; `clean` when it is as saved. */
+  | { readonly type: 'restore'; readonly project: Project; readonly clean: boolean }
+  /** The project `key` (see [`projectKey`]) was saved. */
+  | { readonly type: 'saved'; readonly key: string };
 
 function clamp(index: number, length: number): number {
   return Math.max(0, Math.min(index, length - 1));
@@ -208,6 +208,29 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       const shown = state.history.find((r) => r.id === action.id);
       return shown === undefined || state.rendering !== null ? state : { ...state, result: shown };
     }
+    case 'restore': {
+      const included = new Map(action.project.frames.map((f) => [f.path, f.included]));
+      const frames = state.frames.map((f) => ({
+        ...f,
+        included: included.get(f.path) ?? f.included,
+      }));
+      const chosen = action.project.frames[action.project.selected]?.path;
+      const restored = {
+        ...state,
+        frames,
+        fusion: action.project.fusion,
+        selected: Math.max(
+          0,
+          frames.findIndex((f) => f.path === chosen),
+        ),
+      };
+      return {
+        ...restored,
+        savedProject: action.clean ? projectKey(restored) : state.savedProject,
+      };
+    }
+    case 'saved':
+      return { ...state, savedProject: action.key };
     case 'forgotten': {
       const history = keep(state.history, action.kept);
       const result =
@@ -217,6 +240,30 @@ export function reduce(state: WorkspaceState, action: Action): WorkspaceState {
       return { ...state, history, result };
     }
   }
+}
+
+/** The project of these frames, fusion and selection. */
+export function projectOf(
+  frames: readonly Frame[],
+  fusion: FusionChoice,
+  selected: number,
+): Project {
+  return { frames: frames.map(({ path, included }) => ({ path, included })), fusion, selected };
+}
+
+/** The project of a session. */
+export function currentProject(state: WorkspaceState): Project {
+  return projectOf(state.frames, state.fusion, state.selected);
+}
+
+/** A comparable form of the session's project. */
+export function projectKey(state: WorkspaceState): string {
+  return JSON.stringify(currentProject(state));
+}
+
+/** Whether the session has frames that are not saved as they are. */
+export function isDirty(state: WorkspaceState): boolean {
+  return state.frames.length > 0 && projectKey(state) !== state.savedProject;
 }
 
 /** Whether two fusion choices are the same. */

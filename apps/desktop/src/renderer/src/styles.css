@@ -1420,6 +1420,28 @@ button {
   gap: 10px;
 }
 
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.recent__title {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.recent__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .banner {
   display: flex;
   gap: 12px;

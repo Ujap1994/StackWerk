@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  currentProject,
   defaultExportPath,
   fraction,
   fusionParams,
   includedPaths,
   INITIAL_STATE,
+  isDirty,
+  projectKey,
   reduce,
   relativeTo,
   resultFrames,
@@ -198,5 +201,37 @@ describe('workspace model', () => {
       result: { ...RESULT, id: null, full: false },
     });
     expect(reduce(preview, { type: 'forgotten', kept: [] }).result).toBe(preview.result);
+  });
+
+  it('restores projects and knows unsaved changes', () => {
+    const state = run([{ type: 'imported', frames: [frame('a'), frame('b'), frame('c')] }]);
+    expect(isDirty(INITIAL_STATE)).toBe(false);
+    expect(isDirty(state)).toBe(true);
+    const project = {
+      // c is not part of the project; d is not imported.
+      frames: [
+        { path: '/stack/b', included: false },
+        { path: '/stack/a', included: true },
+        { path: '/stack/d', included: true },
+      ],
+      fusion: { preset: null, method: 'depthmap' as const },
+      selected: 0,
+    };
+    const restored = reduce(state, { type: 'restore', project, clean: true });
+    expect(restored.frames.map((f) => f.included)).toEqual([true, false, true]);
+    expect(restored.selected).toBe(1);
+    expect(restored.fusion).toEqual(project.fusion);
+    expect(isDirty(restored)).toBe(false);
+    expect(currentProject(restored).frames[1]).toEqual({ path: '/stack/b', included: false });
+    // Unsaved: a recovered session; a selection that is gone selects the first frame.
+    const recovered = reduce(state, {
+      type: 'restore',
+      project: { ...project, selected: 2 },
+      clean: false,
+    });
+    expect([recovered.selected, isDirty(recovered)]).toEqual([0, true]);
+    const saved = reduce(recovered, { type: 'saved', key: projectKey(recovered) });
+    expect(isDirty(saved)).toBe(false);
+    expect(isDirty(reduce(saved, { type: 'select', index: 2 }))).toBe(true);
   });
 });

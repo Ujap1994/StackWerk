@@ -62,6 +62,8 @@ export interface Settings {
   readonly exportDefaults: ExportDefaults;
   /** Widths of the filmstrip and the inspector. */
   readonly panels: PanelWidths;
+  /** Project files opened or saved last, newest first. */
+  readonly recentProjects: readonly string[];
   /** `true` once the user acknowledged the pre-release notice on first start. */
   readonly disclaimerAcknowledged: boolean;
 }
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   scratchFolder: null,
   exportDefaults: { extension: 'tif', depth: 16, colorSpace: 'srgb', stripPersonal: false },
   panels: DEFAULT_PANELS,
+  recentProjects: [],
   disclaimerAcknowledged: false,
 };
 
@@ -104,6 +107,21 @@ function exportDefaults(value: unknown): ExportDefaults | undefined {
     };
   }
   return undefined;
+}
+
+/** Recent projects kept at most. */
+export const RECENT_LIMIT = 10;
+
+/** `paths` with `path` first, without repeats, at most [`RECENT_LIMIT`] long. */
+export function withRecent(paths: readonly string[], path: string): string[] {
+  return [path, ...paths.filter((p) => p !== path)].slice(0, RECENT_LIMIT);
+}
+
+/** A list of project paths. */
+function recent(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((p) => typeof p === 'string' && p !== '')
+    ? (value as string[]).slice(0, RECENT_LIMIT)
+    : undefined;
 }
 
 /** Panel widths within their ranges. */
@@ -170,6 +188,10 @@ export function parseSettingsPatch(value: unknown): SettingsPatch {
   const defaults = exportDefaults(value['exportDefaults']);
   if (defaults !== undefined) {
     patch.exportDefaults = defaults;
+  }
+  const projects = recent(value['recentProjects']);
+  if (projects !== undefined) {
+    patch.recentProjects = projects;
   }
   const widths = panels(value['panels']);
   if (widths !== undefined) {

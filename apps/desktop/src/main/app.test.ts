@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -155,6 +155,134 @@ describe('startApp', () => {
     await expect(invoke(IPC.filesSaveAs, '/r.png', 'png')).resolves.toBe('/r.png');
     expect(invoke(IPC.filesSaveAs, 3, 'png')).toBeNull();
     expect(invoke(IPC.filesSaveAs, '/r.exe', 'exe')).toBeNull();
+  });
+
+  it('opens and saves projects and remembers them', async () => {
+    const { window } = await startReady();
+    const profile = electron.app.getPath('userData');
+    const file = join(profile, 'Bee.stackwerk');
+    const frame = join(profile, 'a.tif');
+    const session = {
+      frames: [{ path: frame, included: true }],
+      fusion: { preset: null, method: 'weighted' },
+      selected: 0,
+    };
+    expect(await invoke(IPC.projectSave, { frames: 'x' }, null)).toBeNull();
+    // Save As: cancelled, then chosen.
+    await expect(invoke(IPC.projectSave, session, null)).resolves.toBeNull();
+    electron.dialog.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: file });
+    await expect(invoke(IPC.projectSave, session, null)).resolves.toBe(file);
+    await expect(invoke(IPC.projectSave, session, file)).resolves.toBe(file);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ frames: [{ path: 'a.tif' }] });
+    // Open: cancelled, chosen, from the recent list.
+    await expect(invoke(IPC.projectOpen)).resolves.toBeNull();
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
+    await expect(invoke(IPC.projectOpen)).resolves.toEqual({
+      path: file,
+      project: session,
+      missing: [frame],
+    });
+    await expect(invoke(IPC.projectOpen, file)).resolves.toMatchObject({ path: file });
+    (menuItem(['File', 'Open Recent', file]).click as () => void)();
+    expect(window.webContents.send).toHaveBeenCalledWith(IPC.projectOpenPath, file);
+    (menuItem(['File', 'Open Recent', 'Clear Menu']).click as () => void)();
+    expect(menuItem(['File', 'Open Recent', 'No Recent Projects'])).toBeDefined();
+    // Asking before changes are lost.
+    electron.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+    await expect(invoke(IPC.projectConfirm, 'Bee')).resolves.toBe('save');
+    expect(electron.dialog.showMessageBox).toHaveBeenLastCalledWith(
+      window,
+      expect.objectContaining({ message: 'Do you want to save the changes to “Bee”?' }),
+    );
+    electron.dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
+    await expect(invoke(IPC.projectConfirm, null)).resolves.toBe('discard');
+    expect(electron.dialog.showMessageBox).toHaveBeenLastCalledWith(
+      window,
+      expect.objectContaining({ message: 'Do you want to save the new project?' }),
+    );
+    // Without a window nothing is asked.
+    window.emit('closed');
+    expect(await invoke(IPC.projectOpen)).toBeNull();
+    expect(await invoke(IPC.projectSave, session, null)).toBeNull();
+    expect(await invoke(IPC.projectConfirm, 'x')).toBe('cancel');
+  });
+
+  it('shows the project in the title and asks before closing with changes', async () => {
+    setPlatform('darwin');
+    const { window } = await startReady();
+    sendFrom(TRUSTED, IPC.projectState, { name: 'Bee', dirty: true });
+    expect(window.setTitle).toHaveBeenLastCalledWith('• Bee — StackWerk');
+    expect(window.setDocumentEdited).toHaveBeenLastCalledWith(true);
+    sendFrom(TRUSTED, IPC.projectState, { name: 3, dirty: true });
+    sendFrom(TRUSTED, IPC.projectState, null);
+    expect(window.setTitle).toHaveBeenCalledTimes(1);
+    // The UI is asked first; it closes the window when it is done.
+    window.close();
+    expect(window.webContents.send).toHaveBeenCalledWith(IPC.menuAction, 'close');
+    expect(window.destroyed).toBe(false);
+    sendFrom(TRUSTED, IPC.projectClose);
+    expect(window.destroyed).toBe(true);
+    // Without a window, state messages are ignored and closing does nothing.
+    sendFrom(TRUSTED, IPC.projectState, { name: null, dirty: false });
+    sendFrom(TRUSTED, IPC.projectClose);
+  });
+
+  it('closes a window without changes at once, with a plain title', async () => {
+    const { window } = await startReady();
+    sendFrom(TRUSTED, IPC.projectState, { name: null, dirty: false });
+    expect(window.setTitle).toHaveBeenLastCalledWith('StackWerk');
+    expect(window.setDocumentEdited).not.toHaveBeenCalled();
+    window.close();
+    expect(window.destroyed).toBe(true);
+  });
+
+  it('keeps a recovery copy of unsaved work until a clean end', async () => {
+    await startReady();
+    const profile = electron.app.getPath('userData');
+    const recovery = join(profile, 'recovery.stackwerk');
+    const session = {
+      frames: [{ path: join(profile, 'a.tif'), included: true }],
+      fusion: { preset: 'insects', method: 'pyramid' },
+      selected: 0,
+    };
+    await expect(invoke(IPC.projectRecovery)).resolves.toBeNull();
+    sendFrom(TRUSTED, IPC.projectAutosave, { path: '/p/Bee.stackwerk', project: session });
+    await vi.waitFor(() => {
+      expect(existsSync(recovery)).toBe(true);
+    });
+    await expect(invoke(IPC.projectRecovery)).resolves.toMatchObject({
+      path: '/p/Bee.stackwerk',
+      project: session,
+    });
+    sendFrom(TRUSTED, IPC.projectAutosave, { path: 3, project: session });
+    await vi.waitFor(async () => {
+      await expect(invoke(IPC.projectRecovery)).resolves.toMatchObject({ path: null });
+    });
+    // Anything else removes it.
+    sendFrom(TRUSTED, IPC.projectAutosave, null);
+    await vi.waitFor(() => {
+      expect(existsSync(recovery)).toBe(false);
+    });
+    sendFrom(TRUSTED, IPC.projectAutosave, { project: session });
+    await vi.waitFor(() => {
+      expect(existsSync(recovery)).toBe(true);
+    });
+    electron.app.emit('will-quit');
+    expect(existsSync(recovery)).toBe(false);
+  });
+
+  it('logs when the recovery copy cannot be written', async () => {
+    await startReady();
+    const profile = electron.app.getPath('userData');
+    // A folder where the file should be.
+    mkdirSync(join(profile, 'recovery.stackwerk.tmp'));
+    sendFrom(TRUSTED, IPC.projectAutosave, {
+      path: null,
+      project: { frames: [], fusion: { preset: null, method: 'pyramid' }, selected: 0 },
+    });
+    await vi.waitFor(() => {
+      expect(readFileSync(join(profile, 'stackwerk.log'), 'utf8')).toContain('autosave');
+    });
   });
 
   it('writes valid log lines from our UI', () => {

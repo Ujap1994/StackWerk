@@ -42,6 +42,15 @@ describe('preload', () => {
     await api.engine.status();
     await api.files.open('folder');
     await api.files.saveAs('/x/result.tif', 'tif');
+    const project = {
+      frames: [],
+      fusion: { preset: null, method: 'pyramid' as const },
+      selected: 0,
+    };
+    await api.project.open('/p/Bee.stackwerk');
+    await api.project.save(project, null);
+    await api.project.confirmDiscard('Bee');
+    await api.project.recovery();
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
       [IPC.appInfo],
       [IPC.settingsGet],
@@ -49,16 +58,26 @@ describe('preload', () => {
       [IPC.engineStatus],
       [IPC.filesOpen, 'folder'],
       [IPC.filesSaveAs, '/x/result.tif', 'tif'],
+      [IPC.projectOpen, '/p/Bee.stackwerk'],
+      [IPC.projectSave, project, null],
+      [IPC.projectConfirm, 'Bee'],
+      [IPC.projectRecovery],
     ]);
     api.app.openExternal('https://github.com/Ujap1994/StackWerk');
     api.engine.requestPort();
     api.engine.crashForTest();
     api.log('warn', 'careful');
+    api.project.autosave(null);
+    api.project.setState({ name: null, dirty: false });
+    api.project.close();
     expect(electron.ipcRenderer.send.mock.calls).toEqual([
       [IPC.openExternal, 'https://github.com/Ujap1994/StackWerk'],
       [IPC.engineRequestPort],
       [IPC.testCrashEngine],
       [IPC.logWrite, 'warn', 'careful'],
+      [IPC.projectAutosave, null],
+      [IPC.projectState, { name: null, dirty: false }],
+      [IPC.projectClose],
     ]);
     expect(api.files.pathFor({} as File)).toBe('/dropped/file.tif');
   });
@@ -69,6 +88,7 @@ describe('preload', () => {
       [(l: () => void) => api.app.onMenuAction(l), IPC.menuAction],
       [(l: () => void) => api.settings.onChanged(l), IPC.settingsChanged],
       [(l: () => void) => api.engine.onStatus(l), IPC.engineStatusChanged],
+      [(l: () => void) => api.project.onOpenPath(l), IPC.projectOpenPath],
     ] as const) {
       const unsubscribe = subscribe(listener);
       handlerFor(channel)({}, 'payload');
