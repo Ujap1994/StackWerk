@@ -156,6 +156,26 @@ anywhere in the picture without zooming in and out. Click **Loupe** again to
 turn it off. The loupe works on full renders, not on the quick preview of
 another method.
 
+### Comparing
+
+<img class="screenshot" src="/screenshots/workspace-compare.png" alt="The result split against a source frame at 100 %">
+
+**Compare** shows the result next to something else, with the same zoom and
+position, so that you see the same detail in both:
+
+- **Split**: the result on the left of a line, the other image on its right.
+  Drag the line, or focus it with <kbd>Tab</kbd> and use <kbd>←</kbd> and
+  <kbd>→</kbd>.
+- **Side by side**: both images next to each other, each in half of the
+  viewer. Zooming and moving one moves the other.
+
+The list next to it chooses what to compare with: the frame selected in the
+frame list, aligned and cropped exactly like the result, so that you see what
+stacking added, or another result from the **Results** list, for example
+another method. Choosing another frame in the frame list switches the
+comparison to it. Both images load their full-resolution pixels when you
+zoom in. While comparing, **Contributions** and **Loupe** are off.
+
 ### Histogram and clipping
 
 Below the export button, the **Histogram** shows how the result's brightness

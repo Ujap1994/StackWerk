@@ -4,8 +4,8 @@
 //! strings through.
 //!
 //! Methods: `stack.import`, `stack.render`, `stack.preview`, `stack.export`,
-//! `result.tile`, `result.depth`, `result.histogram`, `result.forget` and
-//! `demo.create`. The results of the session are kept (see [`History`]):
+//! `result.tile`, `result.depth`, `result.histogram`, `result.forget`,
+//! `frame.tile` and `demo.create`. The results of the session are kept (see [`History`]):
 //! jobs about a result name it by its `id` (the newest one without).
 
 use std::collections::HashMap;
@@ -16,13 +16,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 use stackwerk_align::{
     AlignOptions, Interpolation, MotionModel, OrderMode, Plane, ReferenceChoice, StackAlignment,
+    warp_region,
 };
 use stackwerk_color::{ColorSpace, OutputProfile};
+use stackwerk_core::{Image, Rect};
 use stackwerk_fuse::{Method, Preset, Settings};
 use stackwerk_io::{DecodeOptions, OutputFormat, SampleDepth, Subsampling, TiffCompression};
 
 use crate::PipelineError;
-use crate::cache::FrameCache;
+use crate::cache::{FrameCache, load_cached};
 use crate::demo::write_demo_stack;
 use crate::export::{ExportRequest, export, export_depth, preview};
 use crate::history::History;
@@ -142,6 +144,8 @@ struct Rendered {
 struct Current {
     rendered: Mutex<Rendered>,
     cache: Mutex<Arc<FrameCache>>,
+    /// The last frame read for frame tiles.
+    frame: Mutex<Option<(PathBuf, Arc<Image>)>>,
 }
 
 impl Current {
@@ -153,6 +157,22 @@ impl Current {
             *cache = Arc::new(FrameCache::new(folder, 0));
         }
         Arc::clone(&cache)
+    }
+
+    /// Frame `path` in the working space, read through the frame cache; the
+    /// last one stays in memory.
+    fn frame(&self, path: &Path) -> Result<Arc<Image>, Failure> {
+        let mut last = self.frame.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, image)) = last.as_ref().filter(|(p, _)| p == path) {
+            return Ok(Arc::clone(image));
+        }
+        // The previous frame is freed before the next one is read.
+        *last = None;
+        let cache = self.cache_in(None);
+        let (image, _) = load_cached(path, DecodeOptions::default(), Some(&cache))?;
+        let image = Arc::new(image);
+        *last = Some((path.to_path_buf(), Arc::clone(&image)));
+        Ok(image)
     }
 }
 
@@ -178,6 +198,7 @@ impl Default for Jobs {
             current: Arc::new(Current {
                 rendered: Mutex::default(),
                 cache: Mutex::new(Arc::new(FrameCache::new(&std::env::temp_dir(), 0))),
+                frame: Mutex::default(),
             }),
         }
     }
@@ -256,6 +277,7 @@ fn run(method: &str, params: &Value, job: &Job, current: &Current) -> Result<Val
         "stack.preview" => preview_settings(params, current),
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
+        "frame.tile" => frame_tile(params, current),
         "result.depth" => depth(params, current),
         "result.histogram" => result_histogram(params, current),
         "result.forget" => Ok(forget(params, current)),
@@ -647,6 +669,40 @@ fn demo(params: &Value) -> Result<Value, Failure> {
     Ok(json!({ "paths": list }))
 }
 
+/// The region a tile request asks for in an image of `w × h` pixels: at
+/// least one pixel, inside the image.
+fn requested_region(params: &Value, (w, h): (usize, usize)) -> Rect {
+    let coordinate = |key: &str, limit: usize| {
+        params[key]
+            .as_u64()
+            .map_or(0, |v| usize::try_from(v).unwrap_or(limit).min(limit))
+    };
+    let (x, y) = (coordinate("x", w - 1), coordinate("y", h - 1));
+    Rect {
+        x: x.cast_signed(),
+        y: y.cast_signed(),
+        width: coordinate("width", w - x).max(1),
+        height: coordinate("height", h - y).max(1),
+    }
+}
+
+/// A tile reply: where the region is and its view as a data URL.
+fn tile_reply(rect: Rect, region: &Image, params: &Value) -> Result<Value, Failure> {
+    let options = ViewOptions {
+        max_size: size(params, "maxSize", 1024),
+        lossless: params["lossless"].as_bool().unwrap_or(false),
+        clipping: params["clipping"].as_bool().unwrap_or(false),
+    };
+    let mime = if options.lossless { "png" } else { "jpeg" };
+    let image = format!(
+        "data:image/{mime};base64,{}",
+        base64(&view(region, options)?)
+    );
+    Ok(
+        json!({ "x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height, "image": image }),
+    )
+}
+
 fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
     let cache = current.cache_in(None);
     let mut rendered = current
@@ -657,33 +713,55 @@ fn tile(params: &Value, current: &Current) -> Result<Value, Failure> {
         .history
         .get(result_id(params), &cache)
         .ok_or_else(no_result)?;
-    let (w, h) = (result.image.width(), result.image.height());
-    let coordinate = |key: &str, limit: usize| {
-        params[key]
-            .as_u64()
-            .map_or(0, |v| usize::try_from(v).unwrap_or(limit).min(limit))
-    };
-    let (x, y) = (coordinate("x", w - 1), coordinate("y", h - 1));
-    let width = coordinate("width", w - x).max(1);
-    let height = coordinate("height", h - y).max(1);
-    let rect = stackwerk_core::Rect {
-        x: x.cast_signed(),
-        y: y.cast_signed(),
-        width,
-        height,
-    };
-    let region = result.image.region(rect);
-    let options = ViewOptions {
-        max_size: size(params, "maxSize", 1024),
-        lossless: params["lossless"].as_bool().unwrap_or(false),
-        clipping: params["clipping"].as_bool().unwrap_or(false),
-    };
-    let mime = if options.lossless { "png" } else { "jpeg" };
-    let image = format!(
-        "data:image/{mime};base64,{}",
-        base64(&view(&region, options)?)
+    let rect = requested_region(params, (result.image.width(), result.image.height()));
+    tile_reply(rect, &result.image.region(rect), params)
+}
+
+/// A tile of frame `frame` (its position among the files the result was
+/// made from, at `path`) aligned and cropped like result `id`: for
+/// comparing the result with a source frame. The last frame read stays in
+/// memory for the next tiles.
+fn frame_tile(params: &Value, current: &Current) -> Result<Value, Failure> {
+    let path = PathBuf::from(
+        params["path"]
+            .as_str()
+            .ok_or_else(|| Failure::invalid("path must be a string"))?,
     );
-    Ok(json!({ "x": x, "y": y, "width": width, "height": height, "image": image }))
+    let index = params["frame"].as_u64().unwrap_or(u64::MAX);
+    let (alignment, crop, size) = {
+        let rendered = current
+            .rendered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let stack = rendered
+            .history
+            .alignment(result_id(params))
+            .ok_or_else(no_result)?;
+        let frame = stack
+            .frames
+            .iter()
+            .find(|f| f.index as u64 == index)
+            .ok_or_else(|| Failure::invalid(format!("the result has no frame {index}")))?;
+        let crop = stack.crop.unwrap_or(Rect {
+            x: 0,
+            y: 0,
+            width: stack.width,
+            height: stack.height,
+        });
+        (frame.clone(), crop, (stack.width, stack.height))
+    };
+    let image = current.frame(&path)?;
+    if (image.width(), image.height()) != size {
+        return Err(Failure::invalid("the frame does not match the result"));
+    }
+    let rect = requested_region(params, (crop.width, crop.height));
+    let inside = Rect {
+        x: rect.x + crop.x,
+        y: rect.y + crop.y,
+        ..rect
+    };
+    let region = warp_region(&image, &alignment, Interpolation::Bicubic, inside);
+    tile_reply(rect, &region, params)
 }
 
 /// The histogram of the last result in sRGB (256 bins each of red, green,

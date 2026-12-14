@@ -405,3 +405,70 @@ fn keeps_every_result_until_it_is_forgotten() {
     assert_eq!(forget["result"]["kept"], json!([again_id, fewer_id]));
     assert_eq!(tile(&first_id)["error"]["code"], "invalidRequest");
 }
+
+#[test]
+fn tiles_of_aligned_source_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = stack_files(dir.path(), 3);
+    let jobs = Jobs::new();
+    let frame_tile =
+        |params: Value| outcome(&jobs, &json!({ "method": "frame.tile", "params": params }));
+    assert_eq!(
+        frame_tile(json!({ "path": files[0], "frame": 0 }))["error"]["code"],
+        "invalidRequest"
+    );
+    let render = outcome(
+        &jobs,
+        &json!({ "method": "stack.render", "params": { "paths": files, "previewSize": 64 } }),
+    );
+    let id = render["result"]["id"].clone();
+    let width = render["result"]["width"].as_u64().unwrap();
+    // A region of frame 1 in the result's geometry; the frame stays in
+    // memory for the next tile.
+    for _ in 0..2 {
+        let tile = frame_tile(
+            json!({ "id": id, "path": files[1], "frame": 1, "x": 5, "y": 6, "width": 30, "height": 20, "lossless": true }),
+        );
+        assert_eq!(
+            (
+                tile["result"]["x"].as_u64(),
+                tile["result"]["width"].as_u64()
+            ),
+            (Some(5), Some(30))
+        );
+        assert!(
+            tile["result"]["image"]
+                .as_str()
+                .unwrap()
+                .starts_with("data:image/png")
+        );
+    }
+    // The whole frame, cropped like the result.
+    let whole =
+        frame_tile(json!({ "path": files[2], "frame": 2, "width": 100_000, "height": 100_000 }));
+    assert_eq!(whole["result"]["width"].as_u64(), Some(width));
+    for (params, code) in [
+        (json!({ "frame": 0 }), "invalidRequest"),
+        (json!({ "path": files[0], "frame": 7 }), "invalidRequest"),
+        (json!({ "path": files[0] }), "invalidRequest"),
+        (
+            json!({ "path": dir.path().join("missing.tif"), "frame": 0 }),
+            "failed",
+        ),
+    ] {
+        assert_eq!(frame_tile(params)["error"]["code"], code);
+    }
+    // A file of another size is not a frame of this result.
+    let other = dir.path().join("other.tif");
+    write(
+        &other,
+        &stackwerk_core::Image::from_planes(8, 8, vec![vec![0.5; 64]; 3]).unwrap(),
+        OutputFormat::default(),
+        &OutputMetadata::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        frame_tile(json!({ "path": other, "frame": 0 }))["error"]["message"],
+        "the frame does not match the result"
+    );
+}

@@ -43,7 +43,7 @@ pub use order::{
 };
 pub use phase::{Shift, phase_correlation};
 pub use plane::Plane;
-pub use resample::{Interpolation, Warped, fill_invalid, sample, warp_frame};
+pub use resample::{Interpolation, Warped, fill_invalid, sample, warp_frame, warp_region};
 pub use stack::{
     AlignOptions, Aligner, Flag, FrameAlignment, Method, StackAlignment, Strategy, align_stack,
     finish,

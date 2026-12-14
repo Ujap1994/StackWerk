@@ -1,7 +1,7 @@
 //! Resampling of frames into the reference geometry.
 
 use rayon::prelude::*;
-use stackwerk_core::Image;
+use stackwerk_core::{Image, Rect};
 
 use crate::chromatic::Radial;
 use crate::exposure::Exposure;
@@ -130,7 +130,18 @@ pub struct Warped {
     pub valid: Vec<bool>,
 }
 
-/// Resamples one channel with an `N × N` kernel.
+/// The part of the output a channel is resampled for: `width × height`
+/// pixels from (`x`, `y`) in reference coordinates.
+#[derive(Debug, Clone, Copy)]
+struct Area {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+}
+
+/// Resamples one channel with an `N × N` kernel over `area`.
+#[allow(clippy::too_many_arguments)] // the parts of one resampling
 fn warp_channel<const N: usize>(
     source: &[f32],
     w: usize,
@@ -139,19 +150,24 @@ fn warp_channel<const N: usize>(
     radial: Option<Radial>,
     exposure: Exposure,
     weights: impl Fn(f64) -> [f64; N] + Copy + Sync,
+    area: Area,
 ) -> Vec<f32> {
-    let mut out = vec![0.0f32; w * h];
-    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        for (x, value) in row.iter_mut().enumerate() {
-            let mut q = t.apply((x as f64, y as f64));
-            if let Some(r) = radial {
-                q = r.apply(q, w, h);
+    let mut out = vec![0.0f32; area.width * area.height];
+    out.par_chunks_mut(area.width)
+        .enumerate()
+        .for_each(|(row_index, row)| {
+            let y = area.y + row_index;
+            for (column, value) in row.iter_mut().enumerate() {
+                let x = area.x + column;
+                let mut q = t.apply((x as f64, y as f64));
+                if let Some(r) = radial {
+                    q = r.apply(q, w, h);
+                }
+                *value = exposure
+                    .correct(kernel_sample(source, w, h, q, weights))
+                    .max(0.0);
             }
-            *value = exposure
-                .correct(kernel_sample(source, w, h, q, weights))
-                .max(0.0);
-        }
-    });
+        });
     out
 }
 
@@ -174,30 +190,77 @@ pub fn warp_frame(image: Image, alignment: &FrameAlignment, kind: Interpolation)
             *v = fx >= -1e-6 && fy >= -1e-6 && fx <= max_x && fy <= max_y;
         }
     });
-    let mut sources = image.into_planes();
-    let mut planes = Vec::with_capacity(channels);
-    for (c, source) in sources.iter_mut().enumerate() {
-        let radial = match alignment.chromatic.filter(|_| channels >= 3) {
-            Some(ca) if c == 0 => Some(ca.red),
-            Some(ca) if c == 2 => Some(ca.blue),
-            _ => None,
-        };
-        let exposure = alignment.exposure.get(c).copied().unwrap_or_default();
-        let (source, t) = (&std::mem::take(source), &t);
-        planes.push(match kind {
-            Interpolation::Bilinear => {
-                warp_channel(source, w, h, t, radial, exposure, bilinear_weights)
-            }
-            Interpolation::Bicubic => {
-                warp_channel(source, w, h, t, radial, exposure, bicubic_weights)
-            }
-            Interpolation::Lanczos3 => {
-                warp_channel(source, w, h, t, radial, exposure, lanczos_weights)
-            }
-        });
-    }
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+    };
+    let planes = image
+        .into_planes()
+        .into_iter()
+        .enumerate()
+        .map(|(c, source)| warp_plane(&source, (w, h), (c, channels), alignment, kind, area))
+        .collect();
     let image = Image::from_planes(w, h, planes).expect("planes of the input size");
     Warped { image, valid }
+}
+
+/// Resamples channel `c` of `channels` of a `w × h` frame over `area`.
+fn warp_plane(
+    source: &[f32],
+    (w, h): (usize, usize),
+    (c, channels): (usize, usize),
+    alignment: &FrameAlignment,
+    kind: Interpolation,
+    area: Area,
+) -> Vec<f32> {
+    let radial = match alignment.chromatic.filter(|_| channels >= 3) {
+        Some(ca) if c == 0 => Some(ca.red),
+        Some(ca) if c == 2 => Some(ca.blue),
+        _ => None,
+    };
+    let exposure = alignment.exposure.get(c).copied().unwrap_or_default();
+    let t = &alignment.transform;
+    match kind {
+        Interpolation::Bilinear => {
+            warp_channel(source, w, h, t, radial, exposure, bilinear_weights, area)
+        }
+        Interpolation::Bicubic => {
+            warp_channel(source, w, h, t, radial, exposure, bicubic_weights, area)
+        }
+        Interpolation::Lanczos3 => {
+            warp_channel(source, w, h, t, radial, exposure, lanczos_weights, area)
+        }
+    }
+}
+
+/// Resamples only the part `rect` (in reference coordinates, inside the
+/// frame) of `image` with its alignment, as [`warp_frame`] would: for
+/// looking at a detail of an aligned frame without resampling all of it.
+/// Where the transform reaches outside the frame, its border is extended.
+///
+/// # Panics
+///
+/// If `rect` is empty.
+#[must_use]
+pub fn warp_region(
+    image: &Image,
+    alignment: &FrameAlignment,
+    kind: Interpolation,
+    rect: Rect,
+) -> Image {
+    let area = Area {
+        x: rect.x.unsigned_abs(),
+        y: rect.y.unsigned_abs(),
+        width: rect.width,
+        height: rect.height,
+    };
+    let (w, h, channels) = (image.width(), image.height(), image.channels());
+    let planes = (0..channels)
+        .map(|c| warp_plane(image.plane(c), (w, h), (c, channels), alignment, kind, area))
+        .collect();
+    Image::from_planes(rect.width, rect.height, planes).expect("a region of pixels")
 }
 
 /// Copies `source` into `target` wherever `valid` is false.
@@ -388,6 +451,37 @@ mod tests {
             warp_frame(gray.clone(), &alignment, Interpolation::Bicubic).image,
             gray
         );
+    }
+
+    #[test]
+    fn regions_match_the_whole_frame() {
+        let image = ramp();
+        let ca = ChromaticAberration {
+            red: Radial { a: 0.1, b: 0.0 },
+            blue: Radial { a: -0.1, b: 0.0 },
+        };
+        let alignment = FrameAlignment {
+            transform: Transform::translation(0.7, -0.3),
+            chromatic: Some(ca),
+            ..FrameAlignment::reference(0, 3)
+        };
+        for kind in [
+            Interpolation::Bilinear,
+            Interpolation::Bicubic,
+            Interpolation::Lanczos3,
+        ] {
+            let whole = warp_frame(image.clone(), &alignment, kind).image;
+            let rect = Rect {
+                x: 2,
+                y: 1,
+                width: 4,
+                height: 3,
+            };
+            assert_eq!(
+                warp_region(&image, &alignment, kind, rect),
+                whole.region(rect)
+            );
+        }
     }
 
     #[test]

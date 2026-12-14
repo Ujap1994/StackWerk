@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createI18n } from '../i18n';
 import type { Tile } from './use-workspace';
-import { Viewer } from './Viewer';
+import { Viewer, type CompareSource } from './Viewer';
 
 describe('Viewer', () => {
   it('shows nothing without a frame or a result', () => {
@@ -18,6 +18,8 @@ describe('Viewer', () => {
           loadTile={vi.fn()}
           contributions={null}
           clipping={false}
+          loadFrameTile={vi.fn()}
+          compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
         />
@@ -58,6 +60,8 @@ describe('Viewer', () => {
           loadTile={loadTile}
           contributions={null}
           clipping={false}
+          loadFrameTile={vi.fn()}
+          compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
         />
@@ -105,6 +109,8 @@ describe('Viewer', () => {
           loadTile={vi.fn()}
           contributions={contributions}
           clipping={false}
+          loadFrameTile={vi.fn()}
+          compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
         />
@@ -150,6 +156,8 @@ describe('Viewer', () => {
           loadTile={loadTile}
           contributions={null}
           clipping={clipping}
+          loadFrameTile={vi.fn()}
+          compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
         />
@@ -263,6 +271,8 @@ describe('Viewer', () => {
             loadTile={vi.fn()}
             contributions={null}
             clipping={false}
+            loadFrameTile={vi.fn()}
+            compareSources={[]}
             onContributions={vi.fn()}
             onPick={vi.fn()}
           />
@@ -283,5 +293,168 @@ describe('Viewer', () => {
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: original });
     }
+  });
+
+  it('compares the result with a frame or another result', async () => {
+    vi.useFakeTimers();
+    interface Pending {
+      args: unknown[];
+      resolve: (tile: Tile) => void;
+      reject: () => void;
+    }
+    const deferred = (calls: Pending[]) =>
+      vi.fn(
+        (...args: unknown[]) =>
+          new Promise<Tile>((resolve, reject) => {
+            calls.push({
+              args,
+              resolve,
+              reject: () => {
+                reject(new Error('gone'));
+              },
+            });
+          }),
+      );
+    const tiles: Pending[] = [];
+    const frames: Pending[] = [];
+    const loadTile = deferred(tiles);
+    const loadFrameTile = deferred(frames);
+    const result = {
+      id: 1,
+      paths: ['/s/a.tif', '/s/b.tif'],
+      time: 0,
+      width: 1000,
+      height: 800,
+      method: 'pyramid' as const,
+      preview: 'data:p',
+      flagged: [],
+      fusion: { preset: null, method: 'pyramid' as const },
+      full: true,
+    };
+    const frameSource = (path: string) => ({
+      kind: 'frame' as const,
+      key: `frame:${path}`,
+      label: `Frame · ${path}`,
+      path,
+      frame: 1,
+    });
+    const other = {
+      kind: 'result' as const,
+      key: 'result:7',
+      label: 'Weighted',
+      result: { ...result, id: 7, preview: 'data:other', method: 'weighted' as const },
+    };
+    const tree = (sources: CompareSource[], shown = result) => (
+      <I18nextProvider i18n={createI18n()}>
+        <Viewer
+          frame={null}
+          frameIndex={0}
+          result={shown}
+          loadTile={loadTile}
+          contributions={null}
+          clipping={false}
+          loadFrameTile={loadFrameTile}
+          compareSources={sources}
+          onContributions={vi.fn()}
+          onPick={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const { rerender } = render(tree([frameSource('/s/b.tif'), other]));
+    const compare = screen.getByTestId('compare');
+    expect(screen.queryByTestId('compare-with')).toBeNull();
+    fireEvent.change(compare, { target: { value: 'split' } });
+    // The frame, aligned like the result, is loaded as a whole first.
+    expect(frames[0]!.args).toEqual([
+      '/s/b.tif',
+      1,
+      1,
+      { x: 0, y: 0, width: 1000, height: 800 },
+      2048,
+      false,
+    ]);
+    expect(screen.queryByTestId('compare-image')).toBeNull();
+    await act(async () => {
+      frames[0]!.resolve({ x: 0, y: 0, width: 1000, height: 800, image: 'data:frame' });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('compare-image')).toHaveAttribute('src', 'data:frame');
+    expect(screen.getByTestId('contributions')).toBeDisabled();
+    expect(screen.getByTestId('loupe-toggle')).toBeDisabled();
+
+    // The split moves with the keyboard and by dragging.
+    const divider = screen.getByTestId('compare-divider');
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.keyDown(divider, { key: 'ArrowRight' });
+    expect(divider).toHaveAttribute('aria-valuenow', '55');
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' });
+    fireEvent.keyDown(divider, { key: 'a' });
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.pointerMove(divider, { clientX: 700 });
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.pointerDown(divider, { clientX: 400, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 480 });
+    expect(divider).toHaveAttribute('aria-valuenow', '60');
+    fireEvent.pointerMove(divider, { clientX: 2000 });
+    expect(divider).toHaveAttribute('aria-valuenow', '95');
+    fireEvent.pointerUp(divider);
+
+    // At 100 % both images load their detail.
+    fireEvent.click(screen.getByTestId('actual-size'));
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(tiles.at(-1)!.args[5]).toEqual({ id: 1, lossless: true, clipping: false });
+    expect(frames.at(-1)!.args.slice(0, 3)).toEqual(['/s/b.tif', 1, 1]);
+    await act(async () => {
+      frames.at(-1)!.resolve({ x: 100, y: 100, width: 800, height: 600, image: 'data:detail' });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('compare-tile')).toHaveAttribute('src', 'data:detail');
+
+    // Another result instead of the frame.
+    fireEvent.change(screen.getByTestId('compare-with'), { target: { value: 'result:7' } });
+    expect(screen.getByTestId('compare-image')).toHaveAttribute('src', 'data:other');
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(tiles.at(-1)!.args[5]).toEqual({ id: 7, lossless: true, clipping: false });
+
+    // Side by side: each image has half the width.
+    fireEvent.change(compare, { target: { value: 'side' } });
+    expect(screen.getByTestId('compare-panes')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Fit'));
+    expect(screen.getByTestId('zoom')).toHaveTextContent('40 %');
+    fireEvent.wheel(screen.getByTestId('viewer-canvas'), {
+      deltaY: -1,
+      clientX: 600,
+      clientY: 300,
+    });
+    expect(screen.getByTestId('zoom')).toHaveTextContent('50 %');
+
+    // A frame that cannot be read, and one that arrives too late.
+    fireEvent.change(screen.getByTestId('compare-with'), { target: { value: 'frame:/s/b.tif' } });
+    rerender(tree([frameSource('/s/c.tif'), other]));
+    await act(async () => {
+      frames.at(-1)!.reject();
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('compare-image')).toBeNull();
+    rerender(tree([frameSource('/s/d.tif'), other]));
+    const late = frames.at(-1)!;
+    fireEvent.change(compare, { target: { value: 'off' } });
+    await act(async () => {
+      late.resolve({ x: 0, y: 0, width: 1000, height: 800, image: 'data:late' });
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('compare-image')).toBeNull();
+    expect(screen.getByTestId('contributions')).toBeEnabled();
+    // Without anything to compare with, or with a quick preview, there is no comparison.
+    rerender(tree([]));
+    expect(compare).toBeDisabled();
+    rerender(tree([other], { ...result, full: false }));
+    expect(compare).toBeDisabled();
+    expect(screen.queryByTestId('viewer-tile')).toBeNull();
+    vi.useRealTimers();
   });
 });

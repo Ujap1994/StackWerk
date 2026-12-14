@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   eight, the others stored without loss in the scratch folder) to show,
   zoom into and export again; results can be removed. Engine jobs about a
   result take its `id`; new `result.forget` job.
+- **Compare**: the result split against, or side by side with, the selected
+  source frame (aligned and cropped like the result) or another result, with
+  synced zoom and full-resolution detail in both (new `frame.tile` job, which
+  aligns only the requested region of a frame).
 
 ### Changed
 

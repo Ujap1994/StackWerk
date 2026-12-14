@@ -6,6 +6,7 @@ import type { SaveExtension, StackWerkApi } from '@shared/api';
 import type { EngineClient, EngineError, EngineJob, JobProgress } from '../engine-client';
 import { decodeDepth, type DepthMap, type DepthReply } from './contribution';
 import type { HistogramData } from './Histogram';
+import type { Region } from './view';
 import {
   defaultExportPath,
   fusionParams,
@@ -73,6 +74,18 @@ export interface Workspace {
     height: number,
     maxSize: number,
     options: TileOptions,
+  ) => Promise<Tile>;
+  /**
+   * A region of a source frame (its position `frame` among the frames of
+   * result `id`), aligned and cropped like the result.
+   */
+  readonly loadFrameTile: (
+    path: string,
+    frame: number,
+    id: number | null,
+    region: Region,
+    maxSize: number,
+    lossless: boolean,
   ) => Promise<Tile>;
   /** The histogram of a full result. */
   readonly loadHistogram: (id: number | null) => Promise<HistogramData>;
@@ -338,6 +351,20 @@ export function useWorkspace(
     [client],
   );
 
+  const loadFrameTile = useCallback(
+    async (
+      path: string,
+      frame: number,
+      id: number | null,
+      region: Region,
+      maxSize: number,
+      lossless: boolean,
+    ) =>
+      (await client.startJob('frame.tile', { path, frame, id, ...region, maxSize, lossless })
+        .result) as Tile,
+    [client],
+  );
+
   const loadHistogram = useCallback(
     async (id: number | null) =>
       (await client.startJob('result.histogram', { id }).result) as HistogramData,
@@ -364,6 +391,7 @@ export function useWorkspace(
     cancel,
     exportResult,
     loadTile,
+    loadFrameTile,
     loadDepth,
     loadHistogram,
   };

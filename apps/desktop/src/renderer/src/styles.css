@@ -955,6 +955,7 @@ button {
 
 .viewer__toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 8px 12px;
@@ -963,7 +964,8 @@ button {
 }
 
 .viewer__caption {
-  flex: 1;
+  flex: 1 1 140px;
+  min-width: 140px;
   overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -997,6 +999,94 @@ button {
 
 .viewer__overlay {
   pointer-events: none;
+}
+
+.viewer__select {
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+/* Compare: the other image right of the split, or in its own half. */
+.viewer__clip {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.viewer__divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.viewer__divider::before {
+  position: absolute;
+  inset: 0 -6px;
+  content: '';
+}
+
+.viewer__divider::after {
+  position: absolute;
+  inset: 0 -1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+  content: '';
+}
+
+.viewer__divider:focus-visible {
+  outline: none;
+}
+
+.viewer__divider:focus-visible::after {
+  inset: 0 -2px;
+}
+
+.viewer__panes {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.viewer__pane {
+  position: relative;
+  overflow: hidden;
+}
+
+.viewer__pane + .viewer__pane {
+  border-left: 2px solid var(--accent);
+}
+
+.viewer__label {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  max-width: 45%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: var(--radius-small);
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.viewer__label--right {
+  right: 10px;
+  left: auto;
 }
 
 /* Above 100 %: every image pixel as a sharp square. */

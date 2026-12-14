@@ -182,6 +182,13 @@ export const de: Translation = {
     loupe: 'Lupe',
     loupeHelp: 'Die echten Pixel unter dem Zeiger zeigen',
     loupeZoom: '{{zoom}} %',
+    compare: 'Vergleichen',
+    compareHelp:
+      'Das Ergebnis mit einem Ausgangsbild oder einem anderen Ergebnis vergleichen, gleich vergrößert',
+    compareModes: { off: 'Kein Vergleich', split: 'Geteilt', side: 'Nebeneinander' },
+    compareWith: 'Vergleichen mit',
+    compareFrame: 'Bild {{index}} · {{name}}',
+    compareDivider: 'Position der Teilung',
   },
   results: {
     title: 'Ergebnisse',

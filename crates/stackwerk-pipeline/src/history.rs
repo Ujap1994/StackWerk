@@ -150,6 +150,16 @@ impl History {
         Some((entry.result.as_ref()?, entry.stack))
     }
 
+    /// How the frames of result `id` (the newest for `None`) were aligned.
+    #[must_use]
+    pub fn alignment(&self, id: Option<u32>) -> Option<&StackAlignment> {
+        match id {
+            None => self.entries.last(),
+            Some(id) => self.entries.iter().find(|e| e.id == id),
+        }
+        .map(|e| &e.alignment)
+    }
+
     /// The stack result `id` was made from, if there is such a result.
     #[must_use]
     pub fn stack_of(&self, id: u32) -> Option<u32> {

@@ -180,6 +180,12 @@ export const en = {
     loupe: 'Loupe',
     loupeHelp: 'Show the actual pixels under the pointer',
     loupeZoom: '{{zoom}} %',
+    compare: 'Compare',
+    compareHelp: 'Compare the result with a source frame or another result, with the same zoom',
+    compareModes: { off: 'No comparison', split: 'Split', side: 'Side by side' },
+    compareWith: 'Compare with',
+    compareFrame: 'Frame {{index}} · {{name}}',
+    compareDivider: 'Position of the split',
   },
   results: {
     title: 'Results',

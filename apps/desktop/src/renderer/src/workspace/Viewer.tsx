@@ -1,65 +1,51 @@
 import {
-  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
-  type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
   type WheelEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { frameAt, paint, rampGradient, type DepthMap } from './contribution';
+import { frameAt } from './contribution';
+import { ContributionCanvas, ContributionLegend, type ContributionView } from './Contributions';
+import { fusionLabel } from './labels';
+import { Layer, type DetailLoader } from './Layer';
 import { Loupe } from './Loupe';
-import type { Frame, RenderResult } from './model';
-import type { Tile, Workspace } from './use-workspace';
-import { fit, shownZoom, snap, visibleRegion, zoomTo, type Size, type View } from './view';
+import type { Frame, KeptResult, RenderResult } from './model';
+import type { Workspace } from './use-workspace';
+import { fit, shownZoom, zoomTo, type Size, type View } from './view';
 
-/** What the contribution map shows while it is on. */
-export interface ContributionView {
-  /** The map; null while it loads or when it is not available. */
-  readonly map: DepthMap | null;
-  /** The engine has no map for this result. */
-  readonly failed: boolean;
-  /** Filmstrip position and name of each frame of the stack. */
-  readonly frames: readonly { readonly position: number; readonly name: string }[];
-}
+export type { ContributionView } from './Contributions';
+
+/** How the viewer compares the shown result with something else. */
+export const COMPARE_MODES = ['off', 'split', 'side'] as const;
+export type CompareMode = (typeof COMPARE_MODES)[number];
+
+/** What the shown result can be compared with. */
+export type CompareSource =
+  | {
+      readonly kind: 'frame';
+      readonly key: string;
+      readonly label: string;
+      readonly path: string;
+      /** Its position among the result's frames. */
+      readonly frame: number;
+    }
+  | {
+      readonly kind: 'result';
+      readonly key: string;
+      readonly label: string;
+      readonly result: KeptResult;
+    };
 
 /** A click that moves less than this (pixels) picks instead of panning. */
 const CLICK_SLOP = 4;
-
-/** The contribution map drawn into a canvas, placed like the image. */
-function ContributionCanvas({ map, style }: { map: DepthMap; style: CSSProperties }): ReactElement {
-  // Drawn when the canvas appears and whenever the map changes.
-  const draw = useCallback(
-    (canvas: HTMLCanvasElement | null) => {
-      if (canvas === null) {
-        return;
-      }
-      canvas.width = map.width;
-      canvas.height = map.height;
-      const context = canvas.getContext('2d');
-      if (context !== null) {
-        const pixels = context.createImageData(map.width, map.height);
-        pixels.data.set(paint(map));
-        context.putImageData(pixels, 0, 0);
-      }
-    },
-    [map],
-  );
-  return (
-    <canvas
-      ref={draw}
-      className="viewer__image viewer__overlay"
-      data-testid="contribution-map"
-      style={style}
-    />
-  );
-}
-
-/** Above this zoom the viewer loads full-resolution detail of what is visible. */
-const DETAIL_ZOOM = 0.35;
+/** One arrow key press moves the split this far (fraction of the width). */
+const SPLIT_STEP = 0.05;
 
 const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
 
@@ -76,8 +62,10 @@ export function Viewer({
   frameIndex,
   result,
   loadTile,
+  loadFrameTile,
   contributions,
   clipping,
+  compareSources,
   onContributions,
   onPick,
 }: {
@@ -85,10 +73,13 @@ export function Viewer({
   frameIndex: number;
   result: RenderResult | null;
   loadTile: Workspace['loadTile'];
+  loadFrameTile: Workspace['loadFrameTile'];
   /** The contribution map, while it is on (only with a result). */
   contributions: ContributionView | null;
   /** Mark clipped highlights and shadows of a full result. */
   clipping: boolean;
+  /** What a full result can be compared with (the first is chosen at first). */
+  compareSources: readonly CompareSource[];
   onContributions: (on: boolean) => void;
   /** Selects a frame by its filmstrip position. */
   onPick: (position: number) => void;
@@ -96,19 +87,33 @@ export function Viewer({
   const { t } = useTranslation();
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: number } | null>(null);
+  const splitRef = useRef<{ x: number; split: number } | null>(null);
   const [opacity, setOpacity] = useState(70);
   const [loupe, setLoupe] = useState(false);
+  const [mode, setMode] = useState<CompareMode>('off');
+  const [withKey, setWithKey] = useState<string | null>(null);
+  const [split, setSplit] = useState(0.5);
   /** The pointer in CSS pixels of the canvas, while the loupe is on. */
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   /** Screen pixels per CSS pixel: 100 % shows one image pixel on one screen pixel. */
   const ratio = window.devicePixelRatio;
   /** The frame in best focus under the pointer, and where the pointer is. */
   const [hover, setHover] = useState<{ x: number; y: number; frame: number } | null>(null);
-  const overlay = result === null ? null : contributions;
+  const [viewport, setViewport] = useState<Size>({ width: 800, height: 600 });
+
+  /** A full result: full-resolution pixels can be loaded. */
+  const exact = result?.full === true;
+  const other = compareSources.find((s) => s.key === withKey) ?? compareSources[0];
+  const comparing = exact && mode !== 'off' && other !== undefined ? other : null;
+  const side = comparing !== null && mode === 'side';
+  // Side by side, each image has half of the canvas.
+  const pane: Size = side ? { width: viewport.width / 2, height: viewport.height } : viewport;
+  const overlay = result === null || comparing !== null ? null : contributions;
   const map = overlay?.map ?? null;
   /** The stack frame under the pointer while the contribution map is on. */
   const hovered = overlay === null || hover === null ? undefined : overlay.frames[hover.frame];
-  const [viewport, setViewport] = useState<Size>({ width: 800, height: 600 });
+  const lens = loupe && exact && comparing === null;
+
   const image: Size | null =
     result !== null
       ? { width: result.width, height: result.height }
@@ -116,17 +121,18 @@ export function Viewer({
         ? null
         : { width: frame.width, height: frame.height };
   const source = result?.preview ?? frame?.thumbnail ?? null;
-  const fitted = (): View => (image === null ? NO_VIEW : fit(image, viewport, ratio));
+  const fitted = (): View => (image === null ? NO_VIEW : fit(image, pane, ratio));
   const [shown, setShown] = useState<Shown>(() => ({
     source,
-    viewport,
+    viewport: pane,
     view: fitted(),
     fitted: true,
   }));
   // A new image, or a resized viewport while fitted, shows the whole image again.
   let current = shown;
-  if (shown.source !== source || (shown.fitted && shown.viewport !== viewport)) {
-    current = { source, viewport, view: fitted(), fitted: true };
+  const resized = shown.viewport.width !== pane.width || shown.viewport.height !== pane.height;
+  if (shown.source !== source || (shown.fitted && resized)) {
+    current = { source, viewport: pane, view: fitted(), fitted: true };
     setShown(current);
   }
   const view = current.view;
@@ -134,11 +140,10 @@ export function Viewer({
   const changeView = (update: (v: View) => View): void => {
     setShown((s) => ({ ...s, view: update(s.view), fitted: false }));
   };
-  const [tile, setTile] = useState<(Tile & { source: string; clipping: boolean }) | null>(null);
   /** The whole result with clipped pixels marked, while clipping is shown. */
   const [marked, setMarked] = useState<{ source: string; image: string } | null>(null);
-  /** A full result: full-resolution pixels can be loaded. */
-  const exact = result?.full === true;
+  /** The whole compared frame, aligned like the result. */
+  const [frameView, setFrameView] = useState<{ key: string; image: string } | null>(null);
 
   useEffect(() => {
     if (canvas === null) {
@@ -179,59 +184,70 @@ export function Viewer({
   const base =
     clipping && marked !== null && marked.source === result?.preview ? marked.image : source;
 
-  // Full-resolution detail of the visible part of a result.
-  useEffect(() => {
-    // A quick preview has no full-resolution detail in the engine.
-    if (result === null || !result.full || zoom < DETAIL_ZOOM) {
-      return;
+  // Full-resolution detail of the result, and of what it is compared with.
+  const resultId = result?.id ?? null;
+  const detail = useMemo<DetailLoader | null>(
+    () =>
+      exact
+        ? (region, maxSize, lossless) =>
+            loadTile(region.x, region.y, region.width, region.height, maxSize, {
+              id: resultId,
+              lossless,
+              clipping,
+            })
+        : null,
+    [exact, resultId, clipping, loadTile],
+  );
+  const otherResult = comparing?.kind === 'result' ? comparing.result : null;
+  const otherFrame = comparing?.kind === 'frame' ? comparing : null;
+  const otherId = otherResult?.id ?? null;
+  const framePath = otherFrame?.path ?? null;
+  const frameNumber = otherFrame?.frame ?? 0;
+  const otherDetail = useMemo<DetailLoader | null>(() => {
+    if (otherId !== null) {
+      return (region, maxSize, lossless) =>
+        loadTile(region.x, region.y, region.width, region.height, maxSize, {
+          id: otherId,
+          lossless,
+          clipping: false,
+        });
     }
-    const region = visibleRegion(view, { width: result.width, height: result.height }, viewport);
-    if (region === null) {
+    return framePath === null
+      ? null
+      : (region, maxSize, lossless) =>
+          loadFrameTile(framePath, frameNumber, resultId, region, maxSize, lossless);
+  }, [otherId, framePath, frameNumber, resultId, loadTile, loadFrameTile]);
+  const frameKey = framePath === null ? null : `${String(resultId)}|${framePath}`;
+  const width = result?.width ?? 0;
+  const height = result?.height ?? 0;
+  useEffect(() => {
+    if (frameKey === null || otherDetail === null) {
       return;
     }
     let active = true;
-    const timer = setTimeout(() => {
-      const maxSize = Math.ceil(
-        Math.max(viewport.width, viewport.height) * window.devicePixelRatio,
-      );
-      // From 100 % on, every pixel is shown as it is (PNG).
-      const options = { id: result.id, lossless: zoom >= 1, clipping };
-      void loadTile(region.x, region.y, region.width, region.height, maxSize, options)
-        .then((loaded) => {
-          if (active) {
-            setTile({ ...loaded, source: result.preview, clipping });
-          }
-        })
-        .catch(() => undefined);
-    }, 120);
+    otherDetail({ x: 0, y: 0, width, height }, 2048, false).then(
+      (loaded) => {
+        if (active) {
+          setFrameView({ key: frameKey, image: loaded.image });
+        }
+      },
+      () => undefined,
+    );
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [result, view, viewport, loadTile, zoom, clipping]);
-  const shownTile =
-    tile !== null &&
-    result !== null &&
-    tile.source === result.preview &&
-    tile.clipping === clipping &&
-    zoom >= DETAIL_ZOOM
-      ? tile
-      : null;
-  // Above 100 % pixels are shown as squares, not smoothed.
-  const imageClass = `viewer__image${zoom > 1 ? ' viewer__image--pixels' : ''}`;
+  }, [frameKey, otherDetail, width, height]);
 
-  const center = { x: viewport.width / 2, y: viewport.height / 2 };
+  const center = { x: pane.width / 2, y: pane.height / 2 };
   const onWheel = (event: WheelEvent<HTMLDivElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     const factor = event.deltaY < 0 ? 1.25 : 0.8;
-    changeView((v) =>
-      zoomTo(
-        v,
-        shownZoom(v, ratio) * factor,
-        { x: event.clientX - rect.left, y: event.clientY - rect.top },
-        ratio,
-      ),
-    );
+    // Side by side, the pointer is in one of the two halves.
+    const anchor = {
+      x: (event.clientX - rect.left) % pane.width,
+      y: event.clientY - rect.top,
+    };
+    changeView((v) => zoomTo(v, shownZoom(v, ratio) * factor, anchor, ratio));
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     dragRef.current = { x: event.clientX, y: event.clientY, moved: 0 };
@@ -255,7 +271,7 @@ export function Viewer({
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     pointAt(event);
-    if (loupe) {
+    if (lens) {
       const rect = event.currentTarget.getBoundingClientRect();
       setPointer({ x: event.clientX - rect.left, y: event.clientY - rect.top });
     }
@@ -285,6 +301,17 @@ export function Viewer({
     setHover(null);
     setPointer(null);
   };
+  const moveSplit = (to: number): void => {
+    setSplit(Math.min(0.95, Math.max(0.05, to)));
+  };
+  const onSplitKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const steps: Record<string, number> = { ArrowLeft: -SPLIT_STEP, ArrowRight: SPLIT_STEP };
+    const step = steps[event.key];
+    if (step !== undefined) {
+      event.preventDefault();
+      moveSplit(split + step);
+    }
+  };
 
   const caption =
     result !== null
@@ -292,6 +319,36 @@ export function Viewer({
       : frame === null
         ? ''
         : t('viewer.frame', { index: frameIndex + 1, name: frame.name });
+  const resultLabel = result === null ? '' : fusionLabel(t, result.method, result.fusion.preset);
+
+  const layer =
+    image === null ? null : (
+      <Layer
+        size={image}
+        overview={base}
+        view={view}
+        viewport={pane}
+        ratio={ratio}
+        detail={detail}
+        detailKey={`${String(result?.preview)}|${String(clipping)}`}
+        imageTestId="viewer-image"
+        tileTestId="viewer-tile"
+      />
+    );
+  const otherLayer =
+    comparing === null ? null : (
+      <Layer
+        size={otherResult ?? { width, height }}
+        overview={otherResult?.preview ?? (frameView?.key === frameKey ? frameView.image : null)}
+        view={view}
+        viewport={pane}
+        ratio={ratio}
+        detail={otherDetail}
+        detailKey={comparing.key}
+        imageTestId="compare-image"
+        tileTestId="compare-tile"
+      />
+    );
 
   return (
     <section className="viewer" data-testid="viewer">
@@ -302,12 +359,46 @@ export function Viewer({
         <span className="viewer__zoom" data-testid="zoom">
           {Math.round(zoom * 100)} %
         </span>
+        <select
+          className="viewer__select"
+          data-testid="compare"
+          aria-label={t('viewer.compare')}
+          title={t('viewer.compareHelp')}
+          value={comparing === null ? 'off' : mode}
+          disabled={!exact || compareSources.length === 0}
+          onChange={(event) => {
+            setMode(event.target.value as CompareMode);
+          }}
+        >
+          {COMPARE_MODES.map((option) => (
+            <option key={option} value={option}>
+              {t(`viewer.compareModes.${option}`)}
+            </option>
+          ))}
+        </select>
+        {comparing === null ? null : (
+          <select
+            className="viewer__select"
+            data-testid="compare-with"
+            aria-label={t('viewer.compareWith')}
+            value={comparing.key}
+            onChange={(event) => {
+              setWithKey(event.target.value);
+            }}
+          >
+            {compareSources.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           className={`button${overlay === null ? '' : ' button--active'}`}
           data-testid="contributions"
           aria-pressed={overlay !== null}
-          disabled={result === null}
+          disabled={result === null || comparing !== null}
           title={t('viewer.contributionsHelp')}
           onClick={() => {
             setHover(null);
@@ -318,10 +409,10 @@ export function Viewer({
         </button>
         <button
           type="button"
-          className={`button${loupe ? ' button--active' : ''}`}
+          className={`button${lens ? ' button--active' : ''}`}
           data-testid="loupe-toggle"
-          aria-pressed={loupe}
-          disabled={!exact}
+          aria-pressed={lens}
+          disabled={!exact || comparing !== null}
           title={t('viewer.loupeHelp')}
           onClick={() => {
             setLoupe(!loupe);
@@ -372,7 +463,7 @@ export function Viewer({
       </div>
       <div
         ref={setCanvas}
-        className={`viewer__canvas${loupe && exact ? ' viewer__canvas--loupe' : ''}`}
+        className={`viewer__canvas${lens ? ' viewer__canvas--loupe' : ''}`}
         data-testid="viewer-canvas"
         onWheel={onWheel}
         onPointerDown={onPointerDown}
@@ -380,34 +471,62 @@ export function Viewer({
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerLeave}
       >
-        {base !== null && image !== null ? (
-          <img
-            className={imageClass}
-            data-testid="viewer-image"
-            src={base}
-            alt=""
-            draggable={false}
-            style={{
-              width: image.width * view.zoom,
-              height: image.height * view.zoom,
-              transform: `translate(${snap(view.x, ratio)}px, ${snap(view.y, ratio)}px)`,
-            }}
-          />
-        ) : null}
-        {shownTile !== null ? (
-          <img
-            className={imageClass}
-            data-testid="viewer-tile"
-            src={shownTile.image}
-            alt=""
-            draggable={false}
-            style={{
-              width: shownTile.width * view.zoom,
-              height: shownTile.height * view.zoom,
-              transform: `translate(${snap(view.x + shownTile.x * view.zoom, ratio)}px, ${snap(view.y + shownTile.y * view.zoom, ratio)}px)`,
-            }}
-          />
-        ) : null}
+        {side ? (
+          <div className="viewer__panes" data-testid="compare-panes">
+            <div className="viewer__pane">
+              {layer}
+              <span className="viewer__label">{resultLabel}</span>
+            </div>
+            <div className="viewer__pane">
+              {otherLayer}
+              <span className="viewer__label">{comparing.label}</span>
+            </div>
+          </div>
+        ) : (
+          <>
+            {layer}
+            {comparing === null ? null : (
+              <>
+                <div
+                  className="viewer__clip"
+                  style={{ clipPath: `inset(0 0 0 ${split * viewport.width}px)` }}
+                >
+                  {otherLayer}
+                </div>
+                <div
+                  className="viewer__divider"
+                  data-testid="compare-divider"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t('viewer.compareDivider')}
+                  aria-valuemin={5}
+                  aria-valuemax={95}
+                  aria-valuenow={Math.round(split * 100)}
+                  tabIndex={0}
+                  style={{ left: split * viewport.width }}
+                  onKeyDown={onSplitKey}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    splitRef.current = { x: event.clientX, split };
+                  }}
+                  onPointerMove={(event) => {
+                    const start = splitRef.current;
+                    if (start !== null) {
+                      event.stopPropagation();
+                      moveSplit(start.split + (event.clientX - start.x) / viewport.width);
+                    }
+                  }}
+                  onPointerUp={() => {
+                    splitRef.current = null;
+                  }}
+                />
+                <span className="viewer__label">{resultLabel}</span>
+                <span className="viewer__label viewer__label--right">{comparing.label}</span>
+              </>
+            )}
+          </>
+        )}
         {map !== null && image !== null ? (
           <ContributionCanvas
             map={map}
@@ -429,51 +548,9 @@ export function Viewer({
           </span>
         )}
         {overlay === null ? null : (
-          <div
-            className="legend"
-            data-testid="contribution-legend"
-            onPointerDown={(event) => {
-              event.stopPropagation();
-            }}
-          >
-            <span className="legend__title">{t('viewer.contributionTitle')}</span>
-            <span className="legend__ramp" style={{ background: rampGradient() }} />
-            <span className="legend__ends">
-              <span>
-                {t('viewer.frameNumber', {
-                  index: Math.min(...overlay.frames.map((f) => f.position)) + 1,
-                })}
-              </span>
-              <span>
-                {t('viewer.frameNumber', {
-                  index: Math.max(...overlay.frames.map((f) => f.position)) + 1,
-                })}
-              </span>
-            </span>
-            <label className="legend__opacity">
-              <span>{t('viewer.opacity')}</span>
-              <input
-                type="range"
-                min={10}
-                max={100}
-                step={10}
-                value={opacity}
-                data-testid="contribution-opacity"
-                onChange={(event) => {
-                  setOpacity(Number(event.target.value));
-                }}
-              />
-            </label>
-            {overlay.failed ? (
-              <span className="legend__note">{t('viewer.contributionMissing')}</span>
-            ) : map === null ? (
-              <span className="legend__note">{t('viewer.contributionLoading')}</span>
-            ) : (
-              <span className="legend__note">{t('viewer.contributionHint')}</span>
-            )}
-          </div>
+          <ContributionLegend overlay={overlay} opacity={opacity} onOpacity={setOpacity} />
         )}
-        {loupe && exact && pointer !== null ? (
+        {lens && pointer !== null ? (
           <Loupe
             result={result}
             view={view}

@@ -793,4 +793,55 @@ describe('Workspace', () => {
     expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [1, 3] } });
     expect(screen.getByTestId('welcome')).toBeInTheDocument();
   });
+
+  it('compares the result with the selected frame and other results', async () => {
+    const ctx = await imported();
+    // b.tif is not part of the results.
+    fireEvent.click(screen.getByLabelText('Include b.tif'));
+    const reply = (method: string, id: number, kept: number[]) => {
+      ctx.reply(
+        {
+          type: 'result',
+          result: {
+            width: 100,
+            height: 80,
+            method,
+            preview: `data:${method}`,
+            id,
+            kept,
+            frames: [],
+          },
+        },
+        ctx.lastOf('stack.render').job,
+      );
+    };
+    fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
+    fireEvent.click(screen.getByTestId('render'));
+    reply('weighted', 1, []);
+    await screen.findByText('Result · 100 × 80 px');
+    fireEvent.click(screen.getByRole('radio', { name: /Pyramid/ }));
+    fireEvent.click(screen.getByTestId('render'));
+    reply('pyramid', 2, [1]);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('result-entry')).toHaveLength(2);
+    });
+    fireEvent.change(screen.getByTestId('compare'), { target: { value: 'split' } });
+    const options = () =>
+      Array.from(
+        screen.getByTestId('compare-with').querySelectorAll('option'),
+        (o) => o.textContent,
+      );
+    expect(options()).toEqual(['Frame 1 · a.tif', 'Weighted']);
+    await waitFor(() => {
+      expect(ctx.last()).toMatchObject({
+        method: 'frame.tile',
+        params: { path: '/s/a.tif', frame: 0, id: 2, x: 0, y: 0, width: 100, height: 80 },
+      });
+    });
+    ctx.reply({ type: 'result', result: { x: 0, y: 0, width: 100, height: 80, image: 'data:a' } });
+    expect(await screen.findByTestId('compare-image')).toHaveAttribute('src', 'data:a');
+    // A frame that is not in the result cannot be compared.
+    fireEvent.click(screen.getAllByTitle('b.tif')[0]!);
+    expect(options()).toEqual(['Weighted']);
+  });
 });

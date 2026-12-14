@@ -508,7 +508,7 @@ Goal: a modern, fluid, self-explanatory interface.
       typography, motion; consistent icons.
 - [x] Layout: resizable panels; filmstrip with a per-frame sharpness curve;
       contribution overlay that shows which frame is used where.
-- [ ] Viewer: pixel-accurate 1:1 up to 1600 %, loupe, split and side-by-side
+- [x] Viewer: pixel-accurate 1:1 up to 1600 %, loupe, split and side-by-side
       compare (result vs. source frame vs. another method) with synced zoom,
       histogram, clipping warning, depth-map overlay.
 - [x] Render several methods, flip between them, keep a result history.

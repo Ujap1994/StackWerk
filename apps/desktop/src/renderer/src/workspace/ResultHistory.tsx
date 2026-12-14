@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { fusionLabel } from './labels';
 import type { KeptResult } from './model';
 
 /**
@@ -35,10 +36,7 @@ export function ResultHistory({
       <ul className="results__list">
         {[...history].reverse().map((result) => {
           const id = result.id;
-          const name =
-            result.fusion.preset === null
-              ? t(`inspector.methods.${result.method}`)
-              : `${t(`inspector.methods.${result.method}`)} · ${t(`inspector.presets.${result.fusion.preset}`)}`;
+          const name = fusionLabel(t, result.method, result.fusion.preset);
           return (
             <li key={id} className="results__item">
               <button

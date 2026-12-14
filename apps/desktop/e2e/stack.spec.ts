@@ -214,3 +214,39 @@ test('renders every method and flips between the results', async () => {
     removeTemp(folder);
   }
 });
+
+test('compares the result with a source frame and another result', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'stackwerk-demo-'));
+  const demo = join(folder, 'StackWerk Demo');
+  await createDemoStack(demo, 5, 960, 640);
+  const { app, page, close } = await launchApp();
+  try {
+    await waitForEngine(page);
+    await stubDialogs(app, [demo]);
+    await page.getByTestId('open-folder').click();
+    await expect(page.getByTestId('frame')).toHaveCount(5);
+    await page.getByTestId('render').click();
+    await expect(page.getByTestId('export')).toBeEnabled({ timeout: 120_000 });
+    // The selected frame, aligned like the result, right of the split.
+    await page.getByTestId('compare').selectOption('split');
+    await expect(page.getByTestId('compare-image')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('actual-size').click();
+    await expect(page.getByTestId('compare-tile')).toHaveAttribute('src', /^data:image\/png/, {
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId('viewer-tile')).toBeVisible({ timeout: 30_000 });
+    // Another result side by side.
+    await page.getByLabel(/Weighted/).check();
+    await expect(page.getByTestId('result-entry')).toHaveCount(2, { timeout: 120_000 });
+    await page.getByTestId('compare').selectOption('side');
+    await page
+      .getByTestId('compare-with')
+      .selectOption({ label: 'Pyramid · Insects, hairy subjects' });
+    await expect(page.getByTestId('compare-panes')).toBeVisible();
+    await expect(page.getByTestId('compare-image')).toBeVisible();
+    await expect(page.getByTestId('banner')).toHaveCount(0);
+  } finally {
+    await close();
+    removeTemp(folder);
+  }
+});

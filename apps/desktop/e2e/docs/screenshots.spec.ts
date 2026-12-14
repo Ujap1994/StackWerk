@@ -91,6 +91,15 @@ test('stacking workflow with the demo stack', async () => {
     await page.mouse.move(canvas!.x + canvas!.width * 0.42, canvas!.y + canvas!.height * 0.5);
     await expect(page.getByTestId('loupe').locator('img')).toBeVisible({ timeout: 30_000 });
     await shoot(page, 'workspace-loupe');
+    // The result next to a source frame, split, at 100 %.
+    await page.getByTestId('loupe-toggle').click();
+    await page.getByTestId('clipping').uncheck();
+    await page.getByTestId('compare').selectOption('split');
+    await expect(page.getByTestId('compare-image')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('actual-size').click();
+    await expect(page.getByTestId('compare-tile')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('viewer-tile')).toBeVisible({ timeout: 30_000 });
+    await shoot(page, 'workspace-compare');
   } finally {
     await close();
     removeTemp(folder);

@@ -13,7 +13,8 @@ import type { HistogramData } from './Histogram';
 import { Inspector } from './Inspector';
 import { fraction, includedPaths, resultFrames } from './model';
 import { useWorkspace } from './use-workspace';
-import { Viewer, type ContributionView } from './Viewer';
+import { fusionLabel } from './labels';
+import { Viewer, type CompareSource, type ContributionView } from './Viewer';
 
 /** The frames of no result (one array, so that hooks see no change). */
 const NO_PATHS: readonly string[] = [];
@@ -113,6 +114,34 @@ export function Workspace({
       active = false;
     };
   }, [preview, full, resultId, loadHistogram]);
+
+  // The result can be compared with the selected frame (if it is one of
+  // the result's frames) and with the other results.
+  const compareSources = useMemo(() => {
+    const sources: CompareSource[] = [];
+    const chosen = state.frames[state.selected];
+    const position = chosen === undefined ? -1 : resultPaths.indexOf(chosen.path);
+    if (chosen !== undefined && position >= 0) {
+      sources.push({
+        kind: 'frame',
+        key: `frame:${chosen.path}`,
+        label: t('viewer.compareFrame', { index: state.selected + 1, name: chosen.name }),
+        path: chosen.path,
+        frame: position,
+      });
+    }
+    for (const kept of [...state.history].reverse()) {
+      if (kept.id !== resultId) {
+        sources.push({
+          kind: 'result',
+          key: `result:${String(kept.id)}`,
+          label: fusionLabel(t, kept.method, kept.fusion.preset),
+          result: kept,
+        });
+      }
+    }
+    return sources;
+  }, [state.frames, state.selected, state.history, resultPaths, resultId, t]);
 
   const frameShares = useMemo(() => {
     if (map === null) {
@@ -255,6 +284,8 @@ export function Workspace({
             frameIndex={state.selected}
             result={state.result}
             loadTile={workspace.loadTile}
+            loadFrameTile={workspace.loadFrameTile}
+            compareSources={compareSources}
             contributions={contributions}
             clipping={clipping}
             onContributions={setShowMap}
