@@ -1,6 +1,8 @@
-import type { ReactElement } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isMenuKey } from '../components/ContextMenu';
+import { HelpTip } from '../components/HelpTip';
 import { fusionLabel } from './labels';
 import type { KeptResult } from './model';
 
@@ -14,6 +16,7 @@ export function ResultHistory({
   disabled,
   onShow,
   onForget,
+  onMenu,
 }: {
   history: readonly KeptResult[];
   /** The id of the shown result. */
@@ -22,6 +25,8 @@ export function ResultHistory({
   disabled: boolean;
   onShow: (id: number) => void;
   onForget: (id: number) => void;
+  /** The context menu of result `id`. */
+  onMenu: (id: number, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
 }): ReactElement | null {
   const { t, i18n } = useTranslation();
   if (history.length === 0) {
@@ -32,6 +37,10 @@ export function ResultHistory({
     <section className="results" data-testid="results" aria-label={t('results.title')}>
       <span className="control__label">
         {t('results.title')} · {history.length}
+        <HelpTip
+          text={t('help.results')}
+          page="guide/stacking#several-methods-and-the-result-history"
+        />
       </span>
       <ul className="results__list">
         {[...history].reverse().map((result) => {
@@ -47,6 +56,16 @@ export function ResultHistory({
                 disabled={disabled}
                 onClick={() => {
                   onShow(id);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onMenu(id, event);
+                }}
+                onKeyDown={(event) => {
+                  if (isMenuKey(event)) {
+                    event.preventDefault();
+                    onMenu(id, event);
+                  }
                 }}
               >
                 <img className="results__thumb" src={result.preview} alt="" />
@@ -65,6 +84,7 @@ export function ResultHistory({
                 className="icon-button"
                 data-testid="result-forget"
                 aria-label={t('results.forget', { name })}
+                data-tip={t('results.forget', { name })}
                 disabled={disabled}
                 onClick={() => {
                   onForget(id);

@@ -1,6 +1,14 @@
-import { useEffect, useRef, type Dispatch, type ReactElement } from 'react';
+import {
+  useEffect,
+  useRef,
+  type Dispatch,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isMenuKey } from '../components/ContextMenu';
 import { relativeTo, type Action, type Frame } from './model';
 import { SharpnessCurve } from './SharpnessCurve';
 
@@ -11,6 +19,7 @@ export function Filmstrip({
   contributions,
   dispatch,
   onAdd,
+  onMenu,
 }: {
   frames: readonly Frame[];
   selected: number;
@@ -23,6 +32,12 @@ export function Filmstrip({
   contributions: readonly (number | undefined)[] | null;
   dispatch: Dispatch<Action>;
   onAdd: () => void;
+  /** The context menu of a frame at filmstrip position `index`. */
+  onMenu: (
+    frame: Frame,
+    index: number,
+    event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
+  ) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const included = frames.filter((f) => f.included).length;
@@ -69,6 +84,16 @@ export function Filmstrip({
                 }}
                 aria-current={index === selected}
                 title={frame.name}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onMenu(frame, index, event);
+                }}
+                onKeyDown={(event) => {
+                  if (isMenuKey(event)) {
+                    event.preventDefault();
+                    onMenu(frame, index, event);
+                  }
+                }}
               >
                 <img src={frame.thumbnail} alt="" />
                 <span className="filmstrip__index">{index + 1}</span>
@@ -94,7 +119,7 @@ export function Filmstrip({
                 <span
                   className="filmstrip__meta"
                   data-testid="frame-meta"
-                  title={t('filmstrip.metaHelp')}
+                  data-tip={t('filmstrip.metaHelp')}
                 >
                   {t('filmstrip.sharpnessValue', { value: percent(sharpness) })}
                   {typeof share === 'number'
@@ -108,6 +133,7 @@ export function Filmstrip({
                   className="icon-button"
                   disabled={disabled || index === 0}
                   aria-label={t('filmstrip.moveUp', { name: frame.name })}
+                  data-tip={t('tips.moveUp')}
                   onClick={() => {
                     dispatch({ type: 'move', index, by: -1 });
                   }}
@@ -119,6 +145,7 @@ export function Filmstrip({
                   className="icon-button"
                   disabled={disabled || index === frames.length - 1}
                   aria-label={t('filmstrip.moveDown', { name: frame.name })}
+                  data-tip={t('tips.moveDown')}
                   onClick={() => {
                     dispatch({ type: 'move', index, by: 1 });
                   }}

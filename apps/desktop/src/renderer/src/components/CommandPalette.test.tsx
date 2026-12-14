@@ -65,5 +65,7 @@ describe('CommandPalette', () => {
     expect(search).not.toHaveAttribute('aria-activedescendant');
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

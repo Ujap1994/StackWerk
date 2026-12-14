@@ -23,6 +23,7 @@ describe('Viewer', () => {
           compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>,
     );
@@ -65,6 +66,7 @@ describe('Viewer', () => {
           compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>,
     );
@@ -114,6 +116,7 @@ describe('Viewer', () => {
           compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>,
     );
@@ -161,6 +164,7 @@ describe('Viewer', () => {
           compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>
     );
@@ -276,6 +280,7 @@ describe('Viewer', () => {
             compareSources={[]}
             onContributions={vi.fn()}
             onPick={vi.fn()}
+            onMenu={vi.fn()}
           />
         </I18nextProvider>,
       );
@@ -358,6 +363,7 @@ describe('Viewer', () => {
           compareSources={sources}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>
     );
@@ -487,6 +493,7 @@ describe('Viewer', () => {
           compareSources={[]}
           onContributions={vi.fn()}
           onPick={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>
     );

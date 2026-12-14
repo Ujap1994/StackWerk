@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type Ref,
   type PointerEvent,
   type ReactElement,
@@ -61,6 +62,8 @@ export interface ViewerHandle {
   toggleLoupe(): void;
   /** Off → split → side by side → off (full results with something to compare with). */
   cycleCompare(): void;
+  /** Compares with the source of `key` (split, unless already comparing). */
+  compareWith(key: string): void;
 }
 
 /** A click that moves less than this (pixels) picks instead of panning. */
@@ -89,6 +92,7 @@ export function Viewer({
   compareSources,
   onContributions,
   onPick,
+  onMenu,
   ref,
 }: {
   frame: Frame | null;
@@ -105,6 +109,8 @@ export function Viewer({
   onContributions: (on: boolean) => void;
   /** Selects a frame by its filmstrip position. */
   onPick: (position: number) => void;
+  /** The context menu of the image. */
+  onMenu: (event: MouseEvent<HTMLElement>) => void;
   ref?: Ref<ViewerHandle>;
 }): ReactElement {
   const { t } = useTranslation();
@@ -367,6 +373,12 @@ export function Viewer({
         setMode(NEXT_MODE[comparing === null ? 'off' : mode]);
       }
     },
+    compareWith: (key) => {
+      setWithKey(key);
+      if (comparing === null) {
+        setMode('split');
+      }
+    },
   }));
 
   const caption =
@@ -419,7 +431,8 @@ export function Viewer({
           className="viewer__select"
           data-testid="compare"
           aria-label={t('viewer.compare')}
-          title={t('viewer.compareHelp')}
+          data-tip={t('viewer.compareHelp')}
+          data-tip-command="compare"
           value={comparing === null ? 'off' : mode}
           disabled={!exact || compareSources.length === 0}
           onChange={(event) => {
@@ -455,7 +468,8 @@ export function Viewer({
           data-testid="contributions"
           aria-pressed={overlay !== null}
           disabled={result === null || comparing !== null}
-          title={t('viewer.contributionsHelp')}
+          data-tip={t('viewer.contributionsHelp')}
+          data-tip-command="contributions"
           onClick={() => {
             setHover(null);
             onContributions(overlay === null);
@@ -469,18 +483,27 @@ export function Viewer({
           data-testid="loupe-toggle"
           aria-pressed={lens}
           disabled={!exact || comparing !== null}
-          title={t('viewer.loupeHelp')}
+          data-tip={t('viewer.loupeHelp')}
+          data-tip-command="loupe"
           onClick={toggleLoupe}
         >
           {t('viewer.loupe')}
         </button>
-        <button type="button" className="button" onClick={fitView}>
+        <button
+          type="button"
+          className="button"
+          data-tip={t('tips.fit')}
+          data-tip-command="fit"
+          onClick={fitView}
+        >
           {t('viewer.fit')}
         </button>
         <button
           type="button"
           className="button"
           data-testid="actual-size"
+          data-tip={t('tips.actual')}
+          data-tip-command="actualSize"
           onClick={() => {
             changeView((v) => zoomTo(v, 1, center, ratio));
           }}
@@ -491,6 +514,8 @@ export function Viewer({
           type="button"
           className="icon-button"
           aria-label={t('viewer.zoomOut')}
+          data-tip={t('viewer.zoomOut')}
+          data-tip-command="zoomOut"
           onClick={() => {
             zoomBy(0.8);
           }}
@@ -501,6 +526,8 @@ export function Viewer({
           type="button"
           className="icon-button"
           aria-label={t('viewer.zoomIn')}
+          data-tip={t('viewer.zoomIn')}
+          data-tip-command="zoomIn"
           onClick={() => {
             zoomBy(1.25);
           }}
@@ -517,6 +544,10 @@ export function Viewer({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerLeave}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onMenu(event);
+        }}
       >
         {side ? (
           <div className="viewer__panes" data-testid="compare-panes">

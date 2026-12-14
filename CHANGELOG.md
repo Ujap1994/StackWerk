@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   letters, and keyboard shortcuts for the workspace (render, export, zoom,
   loupe, contributions, clipping, compare, frames and results), changeable
   in **Settings → Keyboard shortcuts**.
+- Context menus for frames, the image and results (also from the keyboard:
+  the menu key or Shift+F10), tooltips with a short explanation and the
+  shortcut, and inline help (**?**) that links to the guide.
 
 ### Changed
 

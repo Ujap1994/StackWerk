@@ -106,6 +106,25 @@ export const en = {
     search: 'Type a command',
     none: 'No matching command',
   },
+  tips: {
+    fit: 'Show the whole image',
+    actual: 'One pixel of the result on one pixel of the screen',
+    render: 'Align and fuse the included frames',
+    moveUp: 'Earlier in the stack',
+    moveDown: 'Later in the stack',
+  },
+  help: {
+    show: 'What is this?',
+    more: 'Learn more',
+    method:
+      'Pyramid keeps fine overlapping detail; Depth Map keeps colors and contrast of continuous surfaces; Weighted gives the softest, most natural look.',
+    sharpness:
+      'How much is in focus in each frame. A sudden dip shows a blurred frame; low values at the ends are frames that show only blur.',
+    results:
+      'Every render is kept here: show an earlier one, compare it, export it again. Up to eight results are kept.',
+    histogram:
+      'How the brightness values are spread from black (left) to white (right), measured on every pixel of the result.',
+  },
   toolbar: {
     settings: 'Settings',
     about: 'About StackWerk',
@@ -230,6 +249,11 @@ export const en = {
     share: 'share {{value}} %',
     metaHelp:
       'Sharpness compared with the sharpest frame; share: the part of the picture where this frame is in best focus.',
+    menuInclude: 'Include in the stack',
+    menuLeaveOut: 'Leave out of the stack',
+    menuUp: 'Move up',
+    menuDown: 'Move down',
+    menuCompare: 'Compare the result with this frame',
   },
   viewer: {
     fit: 'Fit',
@@ -262,6 +286,9 @@ export const en = {
     title: 'Results',
     meta: '{{frames}} frames · {{time}}',
     forget: 'Remove {{name}}',
+    menuShow: 'Show',
+    menuCompare: 'Compare with the shown result',
+    menuForget: 'Remove',
   },
   histogram: {
     title: 'Histogram',

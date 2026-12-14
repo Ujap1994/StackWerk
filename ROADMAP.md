@@ -513,7 +513,7 @@ Goal: a modern, fluid, self-explanatory interface.
       histogram, clipping warning, depth-map overlay.
 - [x] Render several methods, flip between them, keep a result history.
 - [x] Project files (`.stackwerk`), autosave, recent projects, crash recovery.
-- [ ] Command palette, customizable shortcuts, context menus, tooltips with
+- [x] Command palette, customizable shortcuts, context menus, tooltips with
       short explanations, inline help.
 - [ ] Onboarding: first-start tour and a built-in synthetic demo stack.
 - [ ] Accessibility: full keyboard operation, screen-reader labels, WCAG AA

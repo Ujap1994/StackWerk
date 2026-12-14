@@ -21,7 +21,8 @@ export function Header({
         type="button"
         className="icon-button"
         aria-label={t('toolbar.settings')}
-        title={t('toolbar.settings')}
+        data-tip={t('toolbar.settings')}
+        data-tip-command="settings"
         data-testid="open-settings"
         onClick={onSettings}
       >
@@ -31,7 +32,7 @@ export function Header({
         type="button"
         className="icon-button"
         aria-label={t('toolbar.about')}
-        title={t('toolbar.about')}
+        data-tip={t('toolbar.about')}
         data-testid="open-about"
         onClick={onAbout}
       >

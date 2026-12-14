@@ -108,6 +108,25 @@ export const de: Translation = {
     search: 'Befehl eingeben',
     none: 'Kein passender Befehl',
   },
+  tips: {
+    fit: 'Das ganze Bild zeigen',
+    actual: 'Ein Pixel des Ergebnisses auf einem Pixel des Bildschirms',
+    render: 'Die einbezogenen Bilder ausrichten und verrechnen',
+    moveUp: 'Früher im Stack',
+    moveDown: 'Später im Stack',
+  },
+  help: {
+    show: 'Was ist das?',
+    more: 'Mehr erfahren',
+    method:
+      'Pyramide erhält feine, sich überlagernde Details; Tiefenkarte erhält Farben und Kontrast durchgehender Flächen; Gewichtet wirkt am weichsten und natürlichsten.',
+    sharpness:
+      'Wie viel in jedem Bild scharf ist. Ein plötzlicher Einbruch zeigt ein verwackeltes Bild; niedrige Werte an den Enden sind Bilder, die nur Unschärfe zeigen.',
+    results:
+      'Jedes Rendern bleibt hier erhalten: ein früheres zeigen, vergleichen, erneut exportieren. Bis zu acht Ergebnisse bleiben erhalten.',
+    histogram:
+      'Wie sich die Helligkeiten von Schwarz (links) bis Weiß (rechts) verteilen, gemessen an jedem Pixel des Ergebnisses.',
+  },
   toolbar: {
     settings: 'Einstellungen',
     about: 'Über StackWerk',
@@ -232,6 +251,11 @@ export const de: Translation = {
     share: 'Anteil {{value}} %',
     metaHelp:
       'Schärfe im Vergleich zum schärfsten Bild; Anteil: der Teil des Bildes, in dem dieses Bild am schärfsten ist.',
+    menuInclude: 'In den Stack aufnehmen',
+    menuLeaveOut: 'Aus dem Stack weglassen',
+    menuUp: 'Nach oben',
+    menuDown: 'Nach unten',
+    menuCompare: 'Ergebnis mit diesem Bild vergleichen',
   },
   viewer: {
     fit: 'Einpassen',
@@ -265,6 +289,9 @@ export const de: Translation = {
     title: 'Ergebnisse',
     meta: '{{frames}} Bilder · {{time}}',
     forget: '{{name}} entfernen',
+    menuShow: 'Anzeigen',
+    menuCompare: 'Mit dem angezeigten Ergebnis vergleichen',
+    menuForget: 'Entfernen',
   },
   histogram: {
     title: 'Histogramm',

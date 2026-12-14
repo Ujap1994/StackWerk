@@ -150,6 +150,15 @@ test('stacking workflow with the demo stack', async () => {
     await page.keyboard.type('zo');
     await shoot(page, 'command-palette');
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('palette')).not.toBeVisible();
+    // The context menu of the image.
+    const box = await page.getByTestId('viewer-canvas').boundingBox();
+    await page.mouse.click(box!.x + box!.width * 0.3, box!.y + box!.height * 0.3, {
+      button: 'right',
+    });
+    await expect(page.getByTestId('context-menu')).toBeVisible();
+    await shoot(page, 'context-menu');
+    await page.keyboard.press('Escape');
   } finally {
     await close();
     removeTemp(folder);

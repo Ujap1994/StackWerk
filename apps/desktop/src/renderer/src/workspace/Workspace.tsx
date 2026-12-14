@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { StackWerkApi } from '@shared/api';
@@ -20,6 +30,13 @@ import { projectName } from '@shared/project';
 import { DEFAULT_PANELS, PANEL_RANGE, type PanelWidths, type Settings } from '@shared/settings';
 
 import { CommandPalette, type PaletteEntry } from '../components/CommandPalette';
+import { HelpContext } from '../components/HelpTip';
+import {
+  ContextMenu,
+  menuPosition,
+  type MenuItem,
+  type MenuRequest,
+} from '../components/ContextMenu';
 import { Modal } from '../components/Modal';
 import { Splitter } from '../components/Splitter';
 import type { EngineClient } from '../engine-client';
@@ -28,7 +45,7 @@ import { ExportDialog } from './ExportDialog';
 import { Filmstrip } from './Filmstrip';
 import type { HistogramData } from './Histogram';
 import { Inspector } from './Inspector';
-import { fraction, includedPaths, resultFrames } from './model';
+import { fraction, includedPaths, resultFrames, type Frame } from './model';
 import { useProject, type ProjectControls } from './use-project';
 import { useWorkspace } from './use-workspace';
 import { fusionLabel } from './labels';
@@ -64,6 +81,13 @@ export function Workspace({
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const busy = state.importing !== null || state.rendering !== null;
+  // Inline help opens pages of the documentation.
+  const openHelp = useCallback(
+    (page: string) => {
+      api.app.openExternal(`${LINKS.documentation}${page}`);
+    },
+    [api],
+  );
 
   // Panel widths: live while dragging, stored at the end of a change.
   const [panels, setPanels] = useState<PanelWidths>(settings.panels);
@@ -440,14 +464,114 @@ export function Workspace({
       window.removeEventListener('keydown', onKey);
     };
   }, [isMac, shortcuts]);
+  // Context menus: of the image, of a frame and of a result.
+  const [menu, setMenu] = useState<MenuRequest | null>(null);
+  const shortcutText = (id: CommandId | MenuCommandId): string | null => {
+    const shortcut = isMenuCommand(id) ? MENU_SHORTCUTS[id] : shortcuts[id];
+    return shortcut === null ? null : formatShortcut(shortcut, isMac);
+  };
+  const commandItem = (id: CommandId, separated = false): MenuItem => ({
+    label: t(`commands.${id}`),
+    shortcut: shortcutText(id),
+    enabled: available[id],
+    run: () => {
+      commandsRef.current.actions[id]();
+    },
+    ...(separated ? { separated: true } : {}),
+  });
+  type MenuEvent = MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>;
+  const openMenu = (event: MenuEvent, items: MenuItem[]): void => {
+    setMenu({ ...menuPosition(event), items });
+  };
+  const viewerMenu = (event: MenuEvent): void => {
+    openMenu(event, [
+      commandItem('fit'),
+      commandItem('actualSize'),
+      commandItem('zoomIn'),
+      commandItem('zoomOut'),
+      commandItem('loupe', true),
+      commandItem('contributions'),
+      commandItem('clipping'),
+      commandItem('compare'),
+      commandItem('export', true),
+    ]);
+  };
+  const frameMenu = (frame: Frame, index: number, event: MenuEvent): void => {
+    const last = state.frames.length - 1;
+    openMenu(event, [
+      {
+        label: t(frame.included ? 'filmstrip.menuLeaveOut' : 'filmstrip.menuInclude'),
+        shortcut: index === state.selected ? shortcutText('toggleFrame') : null,
+        enabled: !busy,
+        run: () => {
+          dispatch({ type: 'toggle', index });
+        },
+      },
+      {
+        label: t('filmstrip.menuUp'),
+        shortcut: null,
+        enabled: !busy && index > 0,
+        run: () => {
+          dispatch({ type: 'move', index, by: -1 });
+        },
+      },
+      {
+        label: t('filmstrip.menuDown'),
+        shortcut: null,
+        enabled: !busy && index < last,
+        run: () => {
+          dispatch({ type: 'move', index, by: 1 });
+        },
+      },
+      {
+        label: t('filmstrip.menuCompare'),
+        shortcut: null,
+        enabled: full && resultPaths.includes(frame.path),
+        separated: true,
+        run: () => {
+          dispatch({ type: 'select', index });
+          viewerRef.current?.compareWith(`frame:${frame.path}`);
+        },
+      },
+    ]);
+  };
+  const resultMenu = (id: number, event: MenuEvent): void => {
+    openMenu(event, [
+      {
+        label: t('results.menuShow'),
+        shortcut: null,
+        enabled: !busy && id !== resultId,
+        run: () => {
+          dispatch({ type: 'show', id });
+        },
+      },
+      {
+        label: t('results.menuCompare'),
+        shortcut: null,
+        enabled: full && id !== resultId,
+        run: () => {
+          viewerRef.current?.compareWith(`result:${String(id)}`);
+        },
+      },
+      {
+        label: t('results.menuForget'),
+        shortcut: null,
+        enabled: !busy,
+        separated: true,
+        run: () => {
+          workspace.forget([id]);
+        },
+      },
+    ]);
+  };
+
   const paletteEntries: PaletteEntry[] = [...COMMANDS, ...MENU_COMMANDS]
     .filter((id) => id !== 'palette')
     .map((id) => {
-      const shortcut = isMenuCommand(id) ? MENU_SHORTCUTS[id] : shortcuts[id];
       return {
         id,
         label: t(`commands.${id}`),
-        shortcut: shortcut === null ? null : formatShortcut(shortcut, isMac),
+        shortcut: shortcutText(id),
         enabled: available[id],
         run: () => {
           commandsRef.current.actions[id]();
@@ -457,199 +581,214 @@ export function Workspace({
 
   const selected = state.frames[state.selected] ?? null;
   return (
-    <div
-      className={`workspace${dropping ? ' workspace--dropping' : ''}`}
-      data-testid="workspace"
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDropping(true);
-      }}
-      onDragLeave={() => {
-        setDropping(false);
-      }}
-      onDrop={onDrop}
-    >
-      {state.error !== null || state.notice !== null ? (
-        <div
-          className={`banner ${state.error === null ? 'banner--ok' : 'banner--error'}`}
-          role="status"
-          data-testid="banner"
-        >
-          <span>{state.error ?? state.notice}</span>
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              dispatch({ type: 'dismiss' });
-            }}
-          >
-            {t('errors.dismiss')}
-          </button>
-        </div>
-      ) : null}
-      {state.frames.length === 0 ? (
-        welcome(importActions)
-      ) : (
-        <div
-          className="workspace__grid"
-          style={{
-            gridTemplateColumns: `${panels.filmstrip}px 0 minmax(0, 1fr) 0 ${panels.inspector}px`,
-          }}
-        >
-          <Filmstrip
-            frames={state.frames}
-            selected={state.selected}
-            disabled={busy}
-            contributions={frameShares}
-            dispatch={(action) => {
-              // Clearing the frames starts a new project.
-              if (action.type === 'clear') {
-                void project.create();
-              } else {
-                dispatch(action);
-              }
-            }}
-            onAdd={() => {
-              open('files');
-            }}
-          />
-          <Splitter
-            label={t('workspace.resizeFilmstrip')}
-            testId="splitter-filmstrip"
-            value={panels.filmstrip}
-            {...PANEL_RANGE.filmstrip}
-            grow={1}
-            onChange={(width) => {
-              resize('filmstrip', width);
-            }}
-            onCommit={(width) => {
-              keep('filmstrip', width);
-            }}
-            onReset={() => {
-              resize('filmstrip', DEFAULT_PANELS.filmstrip);
-              keep('filmstrip', DEFAULT_PANELS.filmstrip);
-            }}
-          />
-          <Viewer
-            ref={viewerRef}
-            frame={selected}
-            frameIndex={state.selected}
-            result={state.result}
-            loadTile={workspace.loadTile}
-            loadFrameTile={workspace.loadFrameTile}
-            compareSources={compareSources}
-            contributions={contributions}
-            clipping={clipping}
-            onContributions={setShowMap}
-            onPick={(index) => {
-              dispatch({ type: 'select', index });
-            }}
-          />
-          <Splitter
-            label={t('workspace.resizeInspector')}
-            testId="splitter-inspector"
-            value={panels.inspector}
-            {...PANEL_RANGE.inspector}
-            grow={-1}
-            onChange={(width) => {
-              resize('inspector', width);
-            }}
-            onCommit={(width) => {
-              keep('inspector', width);
-            }}
-            onReset={() => {
-              resize('inspector', DEFAULT_PANELS.inspector);
-              keep('inspector', DEFAULT_PANELS.inspector);
-            }}
-          />
-          <Inspector
-            fusion={state.fusion}
-            rendering={state.rendering}
-            result={state.result}
-            canRender={includedPaths(state).length > 0 && state.importing === null}
-            locked={state.importing !== null || (state.rendering !== null && state.result === null)}
-            onFusion={workspace.chooseFusion}
-            onRender={() => {
-              void workspace.render();
-            }}
-            onRenderAll={() => {
-              void workspace.renderAll();
-            }}
-            onCancel={workspace.cancel}
-            onExport={() => {
-              setExporting(true);
-            }}
-            histogram={histogram !== null && histogram.key === preview ? histogram.data : null}
-            clipping={clipping}
-            onClipping={setClipping}
-            history={state.history}
-            onShow={(id) => {
-              dispatch({ type: 'show', id });
-            }}
-            onForget={(id) => {
-              workspace.forget([id]);
-            }}
-          />
-        </div>
-      )}
-      {dropping ? (
-        <div className="dropzone" aria-hidden="true">
-          {t('workspace.drop')}
-        </div>
-      ) : null}
-      <CommandPalette
-        key={palette}
-        open={paletteOpen}
-        entries={paletteEntries}
-        onClose={() => {
-          setPaletteOpen(false);
+    <HelpContext value={openHelp}>
+      <div
+        className={`workspace${dropping ? ' workspace--dropping' : ''}`}
+        data-testid="workspace"
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDropping(true);
         }}
-      />
-      <Modal
-        open={project.recovery !== null}
-        title={t('project.recoveryTitle')}
-        dismissable={false}
-        testId="recovery"
+        onDragLeave={() => {
+          setDropping(false);
+        }}
+        onDrop={onDrop}
       >
-        <p>
-          {t('project.recoveryText', { count: project.recovery?.copy.project.frames.length ?? 0 })}
-        </p>
-        <div className="modal__actions">
-          {/* Restore first: the default (focused) choice keeps the work. */}
-          <button
-            type="button"
-            className="button button--primary"
-            data-testid="recovery-restore"
-            onClick={() => {
-              void project.recovery?.restore();
+        {state.error !== null || state.notice !== null ? (
+          <div
+            className={`banner ${state.error === null ? 'banner--ok' : 'banner--error'}`}
+            role="status"
+            data-testid="banner"
+          >
+            <span>{state.error ?? state.notice}</span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                dispatch({ type: 'dismiss' });
+              }}
+            >
+              {t('errors.dismiss')}
+            </button>
+          </div>
+        ) : null}
+        {state.frames.length === 0 ? (
+          welcome(importActions)
+        ) : (
+          <div
+            className="workspace__grid"
+            style={{
+              gridTemplateColumns: `${panels.filmstrip}px 0 minmax(0, 1fr) 0 ${panels.inspector}px`,
             }}
           >
-            {t('project.restore')}
-          </button>
-          <button
-            type="button"
-            className="button"
-            data-testid="recovery-discard"
-            onClick={() => {
-              project.recovery?.discard();
-            }}
-          >
-            {t('project.discard')}
-          </button>
-        </div>
-      </Modal>
-      <ExportDialog
-        open={exporting}
-        hasDepthMap={state.result?.method === 'depthmap'}
-        defaults={settings.exportDefaults}
-        onExport={(options) => {
-          setExporting(false);
-          void workspace.exportResult(options);
-        }}
-        onClose={() => {
-          setExporting(false);
-        }}
-      />
-    </div>
+            <Filmstrip
+              frames={state.frames}
+              selected={state.selected}
+              disabled={busy}
+              contributions={frameShares}
+              dispatch={(action) => {
+                // Clearing the frames starts a new project.
+                if (action.type === 'clear') {
+                  void project.create();
+                } else {
+                  dispatch(action);
+                }
+              }}
+              onAdd={() => {
+                open('files');
+              }}
+              onMenu={frameMenu}
+            />
+            <Splitter
+              label={t('workspace.resizeFilmstrip')}
+              testId="splitter-filmstrip"
+              value={panels.filmstrip}
+              {...PANEL_RANGE.filmstrip}
+              grow={1}
+              onChange={(width) => {
+                resize('filmstrip', width);
+              }}
+              onCommit={(width) => {
+                keep('filmstrip', width);
+              }}
+              onReset={() => {
+                resize('filmstrip', DEFAULT_PANELS.filmstrip);
+                keep('filmstrip', DEFAULT_PANELS.filmstrip);
+              }}
+            />
+            <Viewer
+              ref={viewerRef}
+              frame={selected}
+              frameIndex={state.selected}
+              result={state.result}
+              loadTile={workspace.loadTile}
+              loadFrameTile={workspace.loadFrameTile}
+              compareSources={compareSources}
+              contributions={contributions}
+              clipping={clipping}
+              onContributions={setShowMap}
+              onPick={(index) => {
+                dispatch({ type: 'select', index });
+              }}
+              onMenu={viewerMenu}
+            />
+            <Splitter
+              label={t('workspace.resizeInspector')}
+              testId="splitter-inspector"
+              value={panels.inspector}
+              {...PANEL_RANGE.inspector}
+              grow={-1}
+              onChange={(width) => {
+                resize('inspector', width);
+              }}
+              onCommit={(width) => {
+                keep('inspector', width);
+              }}
+              onReset={() => {
+                resize('inspector', DEFAULT_PANELS.inspector);
+                keep('inspector', DEFAULT_PANELS.inspector);
+              }}
+            />
+            <Inspector
+              fusion={state.fusion}
+              rendering={state.rendering}
+              result={state.result}
+              canRender={includedPaths(state).length > 0 && state.importing === null}
+              locked={
+                state.importing !== null || (state.rendering !== null && state.result === null)
+              }
+              onFusion={workspace.chooseFusion}
+              onRender={() => {
+                void workspace.render();
+              }}
+              onRenderAll={() => {
+                void workspace.renderAll();
+              }}
+              onCancel={workspace.cancel}
+              onExport={() => {
+                setExporting(true);
+              }}
+              histogram={histogram !== null && histogram.key === preview ? histogram.data : null}
+              clipping={clipping}
+              onClipping={setClipping}
+              history={state.history}
+              onShow={(id) => {
+                dispatch({ type: 'show', id });
+              }}
+              onForget={(id) => {
+                workspace.forget([id]);
+              }}
+              onResultMenu={resultMenu}
+            />
+          </div>
+        )}
+        {dropping ? (
+          <div className="dropzone" aria-hidden="true">
+            {t('workspace.drop')}
+          </div>
+        ) : null}
+        <ContextMenu
+          request={menu}
+          onClose={() => {
+            setMenu(null);
+          }}
+        />
+        <CommandPalette
+          key={palette}
+          open={paletteOpen}
+          entries={paletteEntries}
+          onClose={() => {
+            setPaletteOpen(false);
+          }}
+        />
+        <Modal
+          open={project.recovery !== null}
+          title={t('project.recoveryTitle')}
+          dismissable={false}
+          testId="recovery"
+        >
+          <p>
+            {t('project.recoveryText', {
+              count: project.recovery?.copy.project.frames.length ?? 0,
+            })}
+          </p>
+          <div className="modal__actions">
+            {/* Restore first: the default (focused) choice keeps the work. */}
+            <button
+              type="button"
+              className="button button--primary"
+              data-testid="recovery-restore"
+              onClick={() => {
+                void project.recovery?.restore();
+              }}
+            >
+              {t('project.restore')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              data-testid="recovery-discard"
+              onClick={() => {
+                project.recovery?.discard();
+              }}
+            >
+              {t('project.discard')}
+            </button>
+          </div>
+        </Modal>
+        <ExportDialog
+          open={exporting}
+          hasDepthMap={state.result?.method === 'depthmap'}
+          defaults={settings.exportDefaults}
+          onExport={(options) => {
+            setExporting(false);
+            void workspace.exportResult(options);
+          }}
+          onClose={() => {
+            setExporting(false);
+          }}
+        />
+      </div>
+    </HelpContext>
   );
 }

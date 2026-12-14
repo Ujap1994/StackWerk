@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { AppInfo, MenuAction, SettingsSnapshot, StackWerkApi } from '@shared/api';
+import { effectiveShortcuts } from '@shared/commands';
 import { LINKS } from '@shared/links';
 
 import { AboutDialog } from './components/AboutDialog';
@@ -9,6 +10,7 @@ import { DisclaimerNotice } from './components/DisclaimerNotice';
 import { Header } from './components/Header';
 import { SettingsDialog } from './components/SettingsDialog';
 import { StatusBar } from './components/StatusBar';
+import { TooltipLayer } from './components/TooltipLayer';
 import { Welcome } from './components/Welcome';
 import type { EngineClient } from './engine-client';
 import { useEngine } from './use-engine';
@@ -44,6 +46,9 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
 
   // The accent color applies to the whole document (the theme follows the
   // operating system's color scheme, which the main process sets).
+  const changedShortcuts = snapshot?.settings.shortcuts;
+  const shortcuts = useMemo(() => effectiveShortcuts(changedShortcuts ?? {}), [changedShortcuts]);
+
   const accent = snapshot?.settings.accent;
   useEffect(() => {
     if (accent !== undefined) {
@@ -89,6 +94,7 @@ export function App({ api, client }: { api: StackWerkApi; client: EngineClient }
         )}
       />
       <StatusBar state={engine.state} version={appInfo?.version ?? ''} />
+      <TooltipLayer shortcuts={shortcuts} />
       <AboutDialog
         open={active === 'about'}
         appInfo={appInfo}

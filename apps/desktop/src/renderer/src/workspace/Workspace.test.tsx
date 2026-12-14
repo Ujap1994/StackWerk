@@ -796,7 +796,7 @@ describe('Workspace', () => {
     // Clearing the frames frees the results in the engine too.
     fireEvent.click(screen.getByText('Clear'));
     expect(await screen.findByTestId('welcome')).toBeInTheDocument();
-    expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [1, 3] } });
+    expect(ctx.lastOf('result.forget').params).toEqual({ ids: [1, 3] });
   });
 
   it('compares the result with the selected frame and other results', async () => {
@@ -1199,6 +1199,16 @@ describe('Workspace', () => {
     }
   });
 
+  it('opens the documentation from the inline help', async () => {
+    const ctx = await imported();
+    const method = screen.getByText('Method').closest('legend')!;
+    fireEvent.click(within(method).getByTestId('help-tip'));
+    fireEvent.click(within(method).getByText('Learn more'));
+    expect(ctx.fake.api.app.openExternal).toHaveBeenCalledWith(
+      `${LINKS.documentation}guide/stacking#_3-choose-a-method`,
+    );
+  });
+
   it('uses the shortcuts from the settings', async () => {
     await imported(['/s'], { shortcuts: { nextFrame: 'N', previousFrame: null } });
     fireEvent.keyDown(document.body, { key: '.' });
@@ -1206,5 +1216,84 @@ describe('Workspace', () => {
     expect(screen.getAllByTitle('b.tif')[0]).toHaveAttribute('aria-current', 'true');
     fireEvent.keyDown(document.body, { key: ',' });
     expect(screen.getAllByTitle('b.tif')[0]).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('offers context menus for frames, the image and results', async () => {
+    const ctx = await imported();
+    const menuItem = (name: string) => within(screen.getByTestId('context-menu')).getByText(name);
+    // A frame: from the mouse and from the keyboard.
+    fireEvent.contextMenu(screen.getAllByTitle('a.tif')[0]!, { clientX: 20, clientY: 30 });
+    expect(menuItem('Move up').closest('button')).toBeDisabled();
+    expect(menuItem('Compare the result with this frame').closest('button')).toBeDisabled();
+    fireEvent.click(menuItem('Leave out of the stack'));
+    expect(screen.queryByTestId('context-menu')).toBeNull();
+    expect(screen.getByTestId('frame-count')).toHaveTextContent('2 of 3 included');
+    fireEvent.keyDown(screen.getAllByTitle('a.tif')[0]!, { key: 'ContextMenu' });
+    fireEvent.click(menuItem('Include in the stack'));
+    fireEvent.keyDown(screen.getAllByTitle('a.tif')[0]!, { key: 'Enter' });
+    expect(screen.queryByTestId('context-menu')).toBeNull();
+    fireEvent.contextMenu(screen.getAllByTitle('a.tif')[0]!);
+    fireEvent.click(menuItem('Move down'));
+    expect(screen.getAllByTestId('frame')[1]).toHaveTextContent('a.tif');
+    fireEvent.contextMenu(screen.getAllByTitle('a.tif')[0]!);
+    fireEvent.click(menuItem('Move up'));
+    expect(screen.getAllByTestId('frame')[0]).toHaveTextContent('a.tif');
+
+    // Two results to compare.
+    const reply = (method: string, id: number, kept: number[]) => {
+      ctx.reply(
+        {
+          type: 'result',
+          result: {
+            width: 100,
+            height: 80,
+            method,
+            preview: `data:${method}`,
+            id,
+            kept,
+            frames: [],
+          },
+        },
+        ctx.lastOf('stack.render').job,
+      );
+    };
+    fireEvent.click(screen.getByTestId('render'));
+    reply('pyramid', 1, []);
+    await screen.findByText('Result · 100 × 80 px');
+    fireEvent.click(screen.getByRole('radio', { name: /Weighted/ }));
+    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
+    await waitFor(() => {
+      expect(ctx.lastOf('stack.render').params).toMatchObject({ method: 'weighted' });
+    });
+    reply('weighted', 2, [1]);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('result-entry')).toHaveLength(2);
+    });
+
+    // The image: viewer commands.
+    fireEvent.contextMenu(screen.getByTestId('viewer-canvas'), { clientX: 400, clientY: 300 });
+    fireEvent.click(menuItem('Loupe on or off'));
+    expect(screen.getByTestId('loupe-toggle')).toHaveAttribute('aria-pressed', 'true');
+    // A frame of the result: compared at once.
+    fireEvent.contextMenu(screen.getAllByTitle('c.tif')[0]!);
+    fireEvent.click(menuItem('Compare the result with this frame'));
+    await waitFor(() => {
+      expect(screen.getByTestId('compare')).toHaveValue('split');
+    });
+    expect(screen.getByTestId('compare-with')).toHaveValue('frame:/s/c.tif');
+    // A result: compare, show, remove.
+    const older = screen.getAllByTestId('result-entry')[1]!;
+    fireEvent.keyDown(older, { key: 'F10', shiftKey: true });
+    fireEvent.click(menuItem('Compare with the shown result'));
+    expect(screen.getByTestId('compare-with')).toHaveValue('result:1');
+    fireEvent.keyDown(older, { key: 'a' });
+    fireEvent.contextMenu(older);
+    fireEvent.click(menuItem('Show'));
+    expect(older).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.contextMenu(screen.getAllByTestId('result-entry')[0]!);
+    fireEvent.click(menuItem('Remove'));
+    await waitFor(() => {
+      expect(ctx.last()).toMatchObject({ method: 'result.forget', params: { ids: [2] } });
+    });
   });
 });

@@ -1420,6 +1420,121 @@ button {
   gap: 10px;
 }
 
+/* Tooltips and inline help ------------------------------------------- */
+
+.tooltip {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 280px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.tooltip__key {
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.help-tip {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-3xs);
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.help-tip[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.help-tip__text {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Context menus ------------------------------------------------------ */
+
+.context-menu__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.context-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.context-menu__item {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu__item:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.context-menu__item:focus-visible,
+.context-menu__item:hover:not(:disabled) {
+  outline: none;
+  background: var(--accent-soft);
+}
+
+.context-menu__key {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.context-menu__separator {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 /* Command palette ---------------------------------------------------- */
 
 .palette {

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -10,6 +10,7 @@ import {
   type Progress,
   type RenderResult,
 } from './model';
+import { HelpTip } from '../components/HelpTip';
 import { Histogram, type HistogramData } from './Histogram';
 import { ResultHistory } from './ResultHistory';
 import type { FusionAction } from './use-workspace';
@@ -31,6 +32,7 @@ export function Inspector({
   history,
   onShow,
   onForget,
+  onResultMenu,
 }: {
   fusion: FusionChoice;
   rendering: Progress | null;
@@ -50,6 +52,7 @@ export function Inspector({
   history: readonly KeptResult[];
   onShow: (id: number) => void;
   onForget: (id: number) => void;
+  onResultMenu: (id: number, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const busy = rendering !== null;
@@ -83,7 +86,10 @@ export function Inspector({
           </select>
         </label>
         <fieldset className="control" disabled={locked}>
-          <legend className="control__label">{t('inspector.method')}</legend>
+          <legend className="control__label">
+            {t('inspector.method')}
+            <HelpTip text={t('help.method')} page="guide/stacking#_3-choose-a-method" />
+          </legend>
           {METHODS.map((method) => (
             <label key={method} className="choice">
               <input
@@ -108,6 +114,8 @@ export function Inspector({
               type="button"
               className="button button--primary"
               data-testid="render"
+              data-tip={t('tips.render')}
+              data-tip-command="render"
               disabled={!canRender}
               onClick={onRender}
             >
@@ -118,7 +126,8 @@ export function Inspector({
               className="button"
               data-testid="render-all"
               disabled={!canRender}
-              title={t('inspector.renderAllHelp')}
+              data-tip={t('inspector.renderAllHelp')}
+              data-tip-command="renderAll"
               onClick={onRenderAll}
             >
               {t('inspector.renderAll')}
@@ -167,6 +176,7 @@ export function Inspector({
           disabled={busy}
           onShow={onShow}
           onForget={onForget}
+          onMenu={onResultMenu}
         />
         {result === null ? null : (
           <Histogram

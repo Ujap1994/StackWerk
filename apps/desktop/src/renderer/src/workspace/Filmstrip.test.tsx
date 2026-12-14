@@ -28,6 +28,7 @@ describe('Filmstrip', () => {
           contributions={[0.996, 0.004, 0]}
           dispatch={vi.fn()}
           onAdd={vi.fn()}
+          onMenu={vi.fn()}
         />
       </I18nextProvider>,
     );

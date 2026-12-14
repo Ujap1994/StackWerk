@@ -1,6 +1,8 @@
 import { useState, type MouseEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { HelpTip } from '../components/HelpTip';
+
 /** Height of the drawing in view-box units (the width is 100). */
 const HEIGHT = 40;
 /** Room above the highest point and below the lowest. */
@@ -47,7 +49,10 @@ export function SharpnessCurve({
 
   return (
     <figure className="curve" data-testid="sharpness-curve">
-      <figcaption className="curve__title">{t('filmstrip.sharpness')}</figcaption>
+      <figcaption className="curve__title">
+        {t('filmstrip.sharpness')}
+        <HelpTip text={t('help.sharpness')} page="guide/stacking#sharpness-of-every-frame" />
+      </figcaption>
       <svg
         className="curve__plot"
         viewBox={`0 0 100 ${HEIGHT}`}

@@ -1,6 +1,6 @@
 /**
- * Commands in the real app: the command palette and keyboard shortcuts,
- * including a shortcut changed in the settings.
+ * Commands in the real app: the command palette and keyboard shortcuts
+ * (including one changed in the settings), a context menu and a tooltip.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,6 +44,13 @@ test('runs commands from the palette and the keyboard', async () => {
     await expect(page.getByTestId('compare')).toHaveValue('side');
     await page.keyboard.press('v');
     await expect(page.getByTestId('compare')).toHaveValue('side');
+    // A context menu on a frame, and a tooltip with its shortcut.
+    await page.getByTitle('StackWerk Demo 03.tif').click({ button: 'right' });
+    await page.getByTestId('context-menu').getByText('Leave out of the stack').click();
+    await expect(page.getByTestId('frame-count')).toHaveText('3 of 4 included');
+    await page.getByTestId('actual-size').hover();
+    await expect(page.getByTestId('tooltip')).toContainText('One pixel of the result');
+    await expect(page.getByTestId('tooltip')).toContainText('1');
   } finally {
     await close();
     removeTemp(folder);

@@ -56,6 +56,10 @@ export function CommandPalette({
     } else if (event.key === 'Enter') {
       event.preventDefault();
       run(found[current]);
+    } else if (event.key === 'Escape') {
+      // A search field would only clear its text.
+      event.preventDefault();
+      onClose();
     }
   };
 
@@ -70,7 +74,7 @@ export function CommandPalette({
       <input
         className="palette__search"
         data-testid="palette-search"
-        type="search"
+        type="text"
         role="combobox"
         aria-expanded
         aria-controls="palette-list"

@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { HelpTip } from '../components/HelpTip';
+
 /** The histogram of a result as the engine sends it. */
 export interface HistogramData {
   readonly red: readonly number[];
@@ -50,7 +52,10 @@ export function Histogram({
     data === null ? 0 : Math.max(...data.red, ...data.green, ...data.blue, ...data.luminance);
   return (
     <section className="histogram" data-testid="histogram" aria-label={t('histogram.title')}>
-      <span className="control__label">{t('histogram.title')}</span>
+      <span className="control__label">
+        {t('histogram.title')}
+        <HelpTip text={t('help.histogram')} page="guide/stacking#histogram-and-clipping" />
+      </span>
       <svg
         className="histogram__plot"
         viewBox={`0 0 255 ${HEIGHT}`}
