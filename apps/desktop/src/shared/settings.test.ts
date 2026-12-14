@@ -56,6 +56,21 @@ describe('settings', () => {
     }
   });
 
+  it('reads panel widths within their ranges', () => {
+    expect(parseSettingsPatch({ panels: { filmstrip: 320.4, inspector: 260 } })).toEqual({
+      panels: { filmstrip: 320, inspector: 260 },
+    });
+    for (const bad of [
+      { panels: { filmstrip: 100, inspector: 300 } },
+      { panels: { filmstrip: 300, inspector: 9999 } },
+      { panels: { filmstrip: '300', inspector: 300 } },
+      { panels: { filmstrip: 300 } },
+      { panels: [300, 300] },
+    ]) {
+      expect(parseSettingsPatch(bad)).toEqual({});
+    }
+  });
+
   it.each([null, 'text', 42, ['de']])('ignores %j', (value) => {
     expect(parseSettingsPatch(value)).toEqual({});
   });

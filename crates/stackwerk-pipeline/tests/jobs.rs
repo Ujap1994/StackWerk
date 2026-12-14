@@ -72,6 +72,7 @@ fn import_render_export_and_tiles() {
     let frames = &events.last().unwrap()["result"]["frames"];
     assert_eq!(frames.as_array().unwrap().len(), 3);
     assert_eq!(frames[0]["name"], "frame0.tif");
+    assert!(frames[0]["sharpness"].as_f64().unwrap() > 0.0);
     assert!(
         frames[0]["thumbnail"]
             .as_str()
@@ -146,6 +147,13 @@ fn previews_other_settings_and_keeps_the_alignment() {
         preview(json!({ "method": "weighted" }))["error"]["code"],
         "invalidRequest"
     );
+    let depth = |params: Value| {
+        outcome(
+            &jobs,
+            &json!({ "method": "result.depth", "params": params }),
+        )
+    };
+    assert_eq!(depth(json!({}))["error"]["code"], "invalidRequest");
     // Frames are cached in the chosen scratch folder.
     let scratch = tempfile::tempdir().unwrap();
     let render = |paths: &[String]| {
@@ -169,6 +177,21 @@ fn previews_other_settings_and_keeps_the_alignment() {
         assert_eq!(shown["result"]["proxy"], true);
         assert_eq!(shown["result"]["width"].as_u64(), Some(width));
     }
+    // The depth map: 16 bits per pixel, as Base64.
+    let map = depth(json!({ "method": "depthmap" }));
+    let (w, h) = (
+        map["result"]["width"].as_u64().unwrap(),
+        map["result"]["height"].as_u64().unwrap(),
+    );
+    assert_eq!((w, map["result"]["frames"].as_u64()), (width, Some(3)));
+    let data = map["result"]["data"].as_str().unwrap();
+    assert_eq!(data.len() as u64, (w * h * 2).div_ceil(3) * 4);
+    let small = depth(json!({ "maxSize": 16, "crop": false }));
+    assert_eq!(small["result"]["width"].as_u64(), Some(16));
+    assert_eq!(
+        depth(json!({ "method": "x" }))["error"]["code"],
+        "invalidRequest"
+    );
     let uncropped = preview(json!({ "crop": false }));
     assert_eq!(uncropped["result"]["width"].as_u64(), Some(160));
     assert_eq!(
@@ -213,6 +236,11 @@ fn errors_and_cancellation() {
         &json!({ "method": "stack.render", "params": { "paths": ["/nonexistent/a.tif"] } }),
     );
     assert_eq!(missing["error"]["code"], "failed");
+    let unreadable = outcome(
+        &jobs,
+        &json!({ "method": "stack.import", "params": { "paths": ["/nonexistent/a.tif"] } }),
+    );
+    assert_eq!(unreadable["error"]["code"], "failed");
     let no_path = outcome(&jobs, &json!({ "method": "stack.export", "params": {} }));
     assert_eq!(no_path["error"]["code"], "invalidRequest");
     let bad_color = outcome(

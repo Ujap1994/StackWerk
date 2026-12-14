@@ -154,19 +154,10 @@ impl Proxies {
         self.factor
     }
 
-    /// Fuses the proxies with `settings` (pixel sizes scaled to the
-    /// proxies): the reduced result, cropped like the full one when `crop`,
-    /// and the depth map when the method makes one or `depth_map` asks.
-    ///
-    /// # Panics
-    ///
-    /// If a frame was never added (a stack has at least one).
-    #[must_use]
-    pub fn fuse(&self, settings: &Settings, depth_map: bool, crop: bool) -> (Image, Option<Image>) {
+    /// The proxy frames as images with their valid pixels.
+    fn images(&self) -> Vec<(Image, &[bool])> {
         let (w, h) = (self.width, self.height);
-        let settings = scaled(settings, self.factor);
-        let frames: Vec<(Image, &[bool])> = self
-            .frames
+        self.frames
             .iter()
             .map(|frame| {
                 let frame = frame.as_ref().expect("every frame was added");
@@ -178,19 +169,44 @@ impl Proxies {
                 let image = Image::from_planes(w, h, planes).expect("planes of the proxy size");
                 (image, frame.valid.as_slice())
             })
-            .collect();
+            .collect()
+    }
+
+    /// The first pass of the Depth Map method over `frames`, planned.
+    fn depth_fusion(&self, frames: &[(Image, &[bool])], settings: &Settings) -> DepthMapFusion {
         let channels = frames[0].0.channels();
-        let depth_fusion = || {
-            let mut fusion = DepthMapFusion::new(w, h, channels, settings.depth_map);
-            for (k, (image, valid)) in frames.iter().enumerate() {
-                fusion.observe(k, image, Some(valid));
-            }
-            fusion.plan();
-            fusion
-        };
+        let mut fusion = DepthMapFusion::new(self.width, self.height, channels, settings.depth_map);
+        for (k, (image, valid)) in frames.iter().enumerate() {
+            fusion.observe(k, image, Some(valid));
+        }
+        fusion.plan();
+        fusion
+    }
+
+    /// `image` cropped like the full result when `crop`.
+    fn cut(&self, image: Image, crop: bool) -> Image {
+        match self.crop.filter(|_| crop) {
+            Some(rect) => image.region(rect),
+            None => image,
+        }
+    }
+
+    /// Fuses the proxies with `settings` (pixel sizes scaled to the
+    /// proxies): the reduced result, cropped like the full one when `crop`,
+    /// and the depth map when the method makes one or `depth_map` asks.
+    ///
+    /// # Panics
+    ///
+    /// If a frame was never added (a stack has at least one).
+    #[must_use]
+    pub fn fuse(&self, settings: &Settings, depth_map: bool, crop: bool) -> (Image, Option<Image>) {
+        let (w, h) = (self.width, self.height);
+        let settings = scaled(settings, self.factor);
+        let frames = self.images();
+        let channels = frames[0].0.channels();
         let (image, depth) = match settings.method {
             Method::DepthMap => {
-                let mut fusion = depth_fusion();
+                let mut fusion = self.depth_fusion(&frames, &settings);
                 let depth = fusion.depth_image();
                 for (k, (image, valid)) in frames.iter().enumerate() {
                     fusion.compose(k, image, Some(valid));
@@ -212,12 +228,30 @@ impl Proxies {
                 (fusion.finish(), None)
             }
         };
-        let depth = depth.or_else(|| depth_map.then(|| depth_fusion().depth_image()));
-        let cut = |image: Image| match self.crop.filter(|_| crop) {
-            Some(rect) => image.region(rect),
-            None => image,
-        };
-        (cut(image), depth.map(cut))
+        let depth = depth
+            .or_else(|| depth_map.then(|| self.depth_fusion(&frames, &settings).depth_image()));
+        (self.cut(image, crop), depth.map(|d| self.cut(d, crop)))
+    }
+
+    /// The depth map of the proxies with `settings` (0 = first frame,
+    /// 1 = last frame), cropped like the full result when `crop`: where
+    /// each frame is in best focus, which is where the Depth Map method
+    /// takes its pixels from and where the other methods weigh it most.
+    ///
+    /// # Panics
+    ///
+    /// If a frame was never added (a stack has at least one).
+    #[must_use]
+    pub fn depth(&self, settings: &Settings, crop: bool) -> Image {
+        let settings = scaled(settings, self.factor);
+        let depth = self.depth_fusion(&self.images(), &settings).depth_image();
+        self.cut(depth, crop)
+    }
+
+    /// The number of frames.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.frames.len()
     }
 }
 

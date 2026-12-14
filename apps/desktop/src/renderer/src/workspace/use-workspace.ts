@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { SaveExtension, StackWerkApi } from '@shared/api';
 
 import type { EngineClient, EngineError, EngineJob, JobProgress } from '../engine-client';
+import { decodeDepth, type DepthMap, type DepthReply } from './contribution';
 import {
   defaultExportPath,
   fusionParams,
@@ -55,6 +56,8 @@ export interface Workspace {
     height: number,
     maxSize: number,
   ) => Promise<Tile>;
+  /** Where each frame is in best focus in the result of these fusion settings. */
+  readonly loadDepth: (fusion: FusionChoice) => Promise<DepthMap>;
 }
 
 type ImportedFrame = Omit<Frame, 'included'>;
@@ -143,7 +146,8 @@ export function useWorkspace(
         return;
       }
       dispatch({ type: 'importStarted' });
-      const reply = (await run('stack.import', { paths, thumbnailSize: 192 }, (progress) => {
+      const params = { paths, thumbnailSize: 192, ...engineParams(settings) };
+      const reply = (await run('stack.import', params, (progress) => {
         dispatch({ type: 'importProgress', progress });
       })) as { frames: ImportedFrame[] } | undefined;
       if (reply !== undefined) {
@@ -153,7 +157,7 @@ export function useWorkspace(
         }
       }
     },
-    [run, t],
+    [run, settings, t],
   );
 
   const render = useCallback(
@@ -266,5 +270,24 @@ export function useWorkspace(
     [client],
   );
 
-  return { state, dispatch, importPaths, render, chooseFusion, cancel, exportResult, loadTile };
+  const loadDepth = useCallback(
+    async (fusion: FusionChoice) =>
+      decodeDepth(
+        (await client.startJob('result.depth', { ...fusionParams(fusion), maxSize: 1024 })
+          .result) as DepthReply,
+      ),
+    [client],
+  );
+
+  return {
+    state,
+    dispatch,
+    importPaths,
+    render,
+    chooseFusion,
+    cancel,
+    exportResult,
+    loadTile,
+    loadDepth,
+  };
 }

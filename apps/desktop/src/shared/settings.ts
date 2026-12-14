@@ -29,6 +29,20 @@ export interface ExportDefaults {
 /** Memory budgets the user can choose, in GiB. */
 export const MEMORY_RANGE = { min: 1, max: 256 } as const;
 
+/** Widths of the side panels in CSS pixels. */
+export interface PanelWidths {
+  readonly filmstrip: number;
+  readonly inspector: number;
+}
+
+/** The widths each side panel may have, and its default. */
+export const PANEL_RANGE: Readonly<Record<keyof PanelWidths, { min: number; max: number }>> = {
+  filmstrip: { min: 200, max: 520 },
+  inspector: { min: 260, max: 520 },
+};
+
+export const DEFAULT_PANELS: PanelWidths = { filmstrip: 280, inspector: 300 };
+
 /** Accent colors of the interface. */
 export const ACCENTS = ['amber', 'blue', 'green', 'violet', 'rose'] as const;
 export type Accent = (typeof ACCENTS)[number];
@@ -46,6 +60,8 @@ export interface Settings {
   /** Folder for the frame cache; `null`: the system's temporary folder. */
   readonly scratchFolder: string | null;
   readonly exportDefaults: ExportDefaults;
+  /** Widths of the filmstrip and the inspector. */
+  readonly panels: PanelWidths;
   /** `true` once the user acknowledged the pre-release notice on first start. */
   readonly disclaimerAcknowledged: boolean;
 }
@@ -59,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   memoryGb: null,
   scratchFolder: null,
   exportDefaults: { extension: 'tif', depth: 16, colorSpace: 'srgb', stripPersonal: false },
+  panels: DEFAULT_PANELS,
   disclaimerAcknowledged: false,
 };
 
@@ -87,6 +104,23 @@ function exportDefaults(value: unknown): ExportDefaults | undefined {
     };
   }
   return undefined;
+}
+
+/** Panel widths within their ranges. */
+function panels(value: unknown): PanelWidths | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const width = (key: keyof PanelWidths): number | undefined => {
+    const found = value[key];
+    const range = PANEL_RANGE[key];
+    return typeof found === 'number' && found >= range.min && found <= range.max
+      ? Math.round(found)
+      : undefined;
+  };
+  const filmstrip = width('filmstrip');
+  const inspector = width('inspector');
+  return filmstrip === undefined || inspector === undefined ? undefined : { filmstrip, inspector };
 }
 
 /** A memory budget in GiB within the range, or `null` (automatic). */
@@ -136,6 +170,10 @@ export function parseSettingsPatch(value: unknown): SettingsPatch {
   const defaults = exportDefaults(value['exportDefaults']);
   if (defaults !== undefined) {
     patch.exportDefaults = defaults;
+  }
+  const widths = panels(value['panels']);
+  if (widths !== undefined) {
+    patch.panels = widths;
   }
   if (typeof value['disclaimerAcknowledged'] === 'boolean') {
     patch.disclaimerAcknowledged = value['disclaimerAcknowledged'];

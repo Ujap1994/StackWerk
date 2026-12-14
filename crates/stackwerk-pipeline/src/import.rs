@@ -1,13 +1,18 @@
 //! Importing frames: folders become the supported image files in them, and
-//! every frame gets its size, focus distance and a small thumbnail.
+//! every frame gets its size, focus distance, sharpness and a small
+//! thumbnail.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
+use rayon::prelude::*;
+use stackwerk_align::summarize;
 use stackwerk_io::{DecodeOptions, Format, RawOptions, subject_distance};
 
 use crate::Result;
 use crate::export::preview;
 use crate::load::load;
+use crate::memory;
 use crate::observer::{Observer, Stage, check};
 
 /// Extensions of the non-RAW formats StackWerk reads.
@@ -58,41 +63,83 @@ pub struct FrameInfo {
     pub format: &'static str,
     /// Recorded focus distance in meters, if any.
     pub focus_distance: Option<f64>,
+    /// How much detail is in focus: the mean of the frame's sharpness
+    /// profile, comparable between the frames of a stack (not exposure
+    /// dependent).
+    pub sharpness: f64,
     /// A JPEG thumbnail whose longer side is at most the requested size.
     pub thumbnail: Vec<u8>,
 }
 
-/// Reads every file (RAW files at half size, which is fast) and makes a
-/// thumbnail of at most `thumbnail_size` pixels.
+/// Reads one file (RAW files at half size) and describes it.
+fn frame_info(
+    path: &Path,
+    options: DecodeOptions,
+    thumbnail_size: usize,
+) -> Result<(FrameInfo, u64)> {
+    let (image, info) = load(path, options)?;
+    let focus_distance = info.exif.as_deref().and_then(subject_distance);
+    let frame = FrameInfo {
+        path: path.to_path_buf(),
+        width: image.width(),
+        height: image.height(),
+        format: info.format.name(),
+        focus_distance,
+        sharpness: summarize(&image, focus_distance).total,
+        thumbnail: preview(&image, thumbnail_size)?,
+    };
+    Ok((frame, image.pixel_count() as u64))
+}
+
+/// Reads every file (RAW files at half size, which is fast), measures its
+/// sharpness and makes a thumbnail of at most `thumbnail_size` pixels.
+/// After the first file, several files are read at a time as `budget`
+/// (bytes) allows.
 ///
 /// # Errors
 ///
 /// If a file cannot be read, or the observer cancels.
+///
+/// # Panics
+///
+/// If the system cannot start threads.
 pub fn import(
     paths: &[PathBuf],
     thumbnail_size: usize,
+    budget: u64,
     observer: &dyn Observer,
 ) -> Result<Vec<FrameInfo>> {
     let files = expand(paths);
+    let Some((first, rest)) = files.split_first() else {
+        return Ok(Vec::new());
+    };
     let options = DecodeOptions {
         raw: RawOptions {
             half_size: true,
             ..RawOptions::default()
         },
     };
-    let mut frames = Vec::with_capacity(files.len());
-    for (i, path) in files.iter().enumerate() {
-        check(observer)?;
-        let (image, info) = load(path, options)?;
-        frames.push(FrameInfo {
-            path: path.clone(),
-            width: image.width(),
-            height: image.height(),
-            format: info.format.name(),
-            focus_distance: info.exif.as_deref().and_then(subject_distance),
-            thumbnail: preview(&image, thumbnail_size)?,
-        });
-        observer.progress(Stage::Import, i + 1, files.len());
-    }
-    Ok(frames)
+    let count = files.len();
+    check(observer)?;
+    let (frame, pixels) = frame_info(first, options, thumbnail_size)?;
+    observer.progress(Stage::Import, 1, count);
+    let done = Mutex::new(1);
+    let threads = memory::preview_decoders(budget, pixels, rayon::current_num_threads());
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .expect("threads for the import");
+    let others: Vec<FrameInfo> = pool.install(|| {
+        rest.par_iter()
+            .map(|path| {
+                check(observer)?;
+                let (frame, _) = frame_info(path, options, thumbnail_size)?;
+                let mut done = done.lock().expect("progress lock");
+                *done += 1;
+                observer.progress(Stage::Import, *done, count);
+                Ok(frame)
+            })
+            .collect::<Result<_>>()
+    })?;
+    Ok(std::iter::once(frame).chain(others).collect())
 }

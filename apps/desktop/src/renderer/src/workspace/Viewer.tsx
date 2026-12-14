@@ -1,16 +1,61 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactElement,
   type WheelEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { frameAt, paint, rampGradient, type DepthMap } from './contribution';
 import type { Frame, RenderResult } from './model';
 import type { Tile, Workspace } from './use-workspace';
 import { fit, visibleRegion, zoomTo, type Size, type View } from './view';
+
+/** What the contribution map shows while it is on. */
+export interface ContributionView {
+  /** The map; null while it loads or when it is not available. */
+  readonly map: DepthMap | null;
+  /** The engine has no map for this result. */
+  readonly failed: boolean;
+  /** Filmstrip position and name of each frame of the stack. */
+  readonly frames: readonly { readonly position: number; readonly name: string }[];
+}
+
+/** A click that moves less than this (pixels) picks instead of panning. */
+const CLICK_SLOP = 4;
+
+/** The contribution map drawn into a canvas, placed like the image. */
+function ContributionCanvas({ map, style }: { map: DepthMap; style: CSSProperties }): ReactElement {
+  // Drawn when the canvas appears and whenever the map changes.
+  const draw = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      if (canvas === null) {
+        return;
+      }
+      canvas.width = map.width;
+      canvas.height = map.height;
+      const context = canvas.getContext('2d');
+      if (context !== null) {
+        const pixels = context.createImageData(map.width, map.height);
+        pixels.data.set(paint(map));
+        context.putImageData(pixels, 0, 0);
+      }
+    },
+    [map],
+  );
+  return (
+    <canvas
+      ref={draw}
+      className="viewer__image viewer__overlay"
+      data-testid="contribution-map"
+      style={style}
+    />
+  );
+}
 
 /** Above this zoom the viewer loads full-resolution detail of what is visible. */
 const DETAIL_ZOOM = 0.35;
@@ -30,15 +75,30 @@ export function Viewer({
   frameIndex,
   result,
   loadTile,
+  contributions,
+  onContributions,
+  onPick,
 }: {
   frame: Frame | null;
   frameIndex: number;
   result: RenderResult | null;
   loadTile: Workspace['loadTile'];
+  /** The contribution map, while it is on (only with a result). */
+  contributions: ContributionView | null;
+  onContributions: (on: boolean) => void;
+  /** Selects a frame by its filmstrip position. */
+  onPick: (position: number) => void;
 }): ReactElement {
   const { t } = useTranslation();
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; moved: number } | null>(null);
+  const [opacity, setOpacity] = useState(70);
+  /** The frame in best focus under the pointer, and where the pointer is. */
+  const [hover, setHover] = useState<{ x: number; y: number; frame: number } | null>(null);
+  const overlay = result === null ? null : contributions;
+  const map = overlay?.map ?? null;
+  /** The stack frame under the pointer while the contribution map is on. */
+  const hovered = overlay === null || hover === null ? undefined : overlay.frames[hover.frame];
   const [viewport, setViewport] = useState<Size>({ width: 800, height: 600 });
   const image: Size | null =
     result !== null
@@ -124,22 +184,51 @@ export function Viewer({
     );
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-    dragRef.current = { x: event.clientX, y: event.clientY };
+    dragRef.current = { x: event.clientX, y: event.clientY, moved: 0 };
+  };
+  /** The frame in best focus at the pointer, while the contribution map is on. */
+  const pointAt = (event: PointerEvent<HTMLDivElement>): void => {
+    if (map === null || result === null) {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const found = frameAt(
+      map,
+      (x - view.x) / view.zoom,
+      (y - view.y) / view.zoom,
+      result.width,
+      result.height,
+    );
+    setHover(found === null ? null : { x, y, frame: found });
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
+    pointAt(event);
     const start = dragRef.current;
     if (start === null) {
       return;
     }
-    dragRef.current = { x: event.clientX, y: event.clientY };
-    changeView((v) => ({
-      ...v,
-      x: v.x + event.clientX - start.x,
-      y: v.y + event.clientY - start.y,
-    }));
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    dragRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      moved: start.moved + Math.abs(dx) + Math.abs(dy),
+    };
+    changeView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
   };
   const onPointerUp = (): void => {
+    const drag = dragRef.current;
     dragRef.current = null;
+    // A click on the contribution map selects the frame under it.
+    if (drag !== null && drag.moved < CLICK_SLOP && hovered !== undefined) {
+      onPick(hovered.position);
+    }
+  };
+  const onPointerLeave = (): void => {
+    dragRef.current = null;
+    setHover(null);
   };
 
   const caption =
@@ -158,6 +247,20 @@ export function Viewer({
         <span className="viewer__zoom" data-testid="zoom">
           {Math.round(view.zoom * 100)} %
         </span>
+        <button
+          type="button"
+          className={`button${overlay === null ? '' : ' button--active'}`}
+          data-testid="contributions"
+          aria-pressed={overlay !== null}
+          disabled={result === null}
+          title={t('viewer.contributionsHelp')}
+          onClick={() => {
+            setHover(null);
+            onContributions(overlay === null);
+          }}
+        >
+          {t('viewer.contributions')}
+        </button>
         <button
           type="button"
           className="button"
@@ -206,7 +309,7 @@ export function Viewer({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+        onPointerLeave={onPointerLeave}
       >
         {source !== null && image !== null ? (
           <img
@@ -235,6 +338,71 @@ export function Viewer({
             }}
           />
         ) : null}
+        {map !== null && image !== null ? (
+          <ContributionCanvas
+            map={map}
+            style={{
+              width: image.width * view.zoom,
+              height: image.height * view.zoom,
+              transform: `translate(${view.x}px, ${view.y}px)`,
+              opacity: opacity / 100,
+            }}
+          />
+        ) : null}
+        {hovered === undefined || hover === null ? null : (
+          <span
+            className="viewer__tip"
+            data-testid="contribution-tip"
+            style={{ left: hover.x + 14, top: hover.y + 14 }}
+          >
+            {t('viewer.contributionTip', { index: hovered.position + 1, name: hovered.name })}
+          </span>
+        )}
+        {overlay === null ? null : (
+          <div
+            className="legend"
+            data-testid="contribution-legend"
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
+          >
+            <span className="legend__title">{t('viewer.contributionTitle')}</span>
+            <span className="legend__ramp" style={{ background: rampGradient() }} />
+            <span className="legend__ends">
+              <span>
+                {t('viewer.frameNumber', {
+                  index: Math.min(...overlay.frames.map((f) => f.position)) + 1,
+                })}
+              </span>
+              <span>
+                {t('viewer.frameNumber', {
+                  index: Math.max(...overlay.frames.map((f) => f.position)) + 1,
+                })}
+              </span>
+            </span>
+            <label className="legend__opacity">
+              <span>{t('viewer.opacity')}</span>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={10}
+                value={opacity}
+                data-testid="contribution-opacity"
+                onChange={(event) => {
+                  setOpacity(Number(event.target.value));
+                }}
+              />
+            </label>
+            {overlay.failed ? (
+              <span className="legend__note">{t('viewer.contributionMissing')}</span>
+            ) : map === null ? (
+              <span className="legend__note">{t('viewer.contributionLoading')}</span>
+            ) : (
+              <span className="legend__note">{t('viewer.contributionHint')}</span>
+            )}
+          </div>
+        )}
         {result === null ? <p className="viewer__hint">{t('viewer.hint')}</p> : null}
       </div>
     </section>

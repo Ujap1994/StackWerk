@@ -143,6 +143,8 @@ export const de: Translation = {
     openFolder: 'Ordner öffnen…',
     importing: 'Lese {{done}} von {{total}}…',
     drop: 'Loslassen, um Bilder hinzuzufügen',
+    resizeFilmstrip: 'Breite der Bilderliste',
+    resizeInspector: 'Breite des Verrechnungs-Bereichs',
   },
   filmstrip: {
     title: 'Bilder',
@@ -152,6 +154,13 @@ export const de: Translation = {
     moveDown: '{{name}} nach unten',
     add: 'Hinzufügen…',
     clear: 'Leeren',
+    sharpness: 'Schärfe',
+    curveLabel: 'Schärfe von {{count}} Bildern; Bild {{best}} ist am schärfsten.',
+    curveTip: 'Bild {{index}} · {{value}} %',
+    sharpnessValue: 'Schärfe {{value}} %',
+    share: 'Anteil {{value}} %',
+    metaHelp:
+      'Schärfe im Vergleich zum schärfsten Bild; Anteil: der Teil des Bildes, in dem dieses Bild am schärfsten ist.',
   },
   viewer: {
     fit: 'Einpassen',
@@ -161,6 +170,15 @@ export const de: Translation = {
     frame: 'Bild {{index}} · {{name}}',
     result: 'Ergebnis · {{width}} × {{height}} px',
     hint: 'Rendern, um hier das scharfe Ergebnis zu sehen.',
+    contributions: 'Beiträge',
+    contributionsHelp: 'Zeigen, welches Bild wo am schärfsten ist',
+    contributionTitle: 'Schärfstes Bild',
+    contributionTip: 'Bild {{index}} · {{name}}',
+    frameNumber: 'Bild {{index}}',
+    opacity: 'Deckkraft',
+    contributionLoading: 'Wird ermittelt…',
+    contributionMissing: 'Für dieses Ergebnis nicht verfügbar. Bitte neu rendern.',
+    contributionHint: 'Klicken wählt dieses Bild aus.',
   },
   inspector: {
     title: 'Verrechnung',

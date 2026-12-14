@@ -141,6 +141,8 @@ export const en = {
     openFolder: 'Open Folder…',
     importing: 'Reading {{done}} of {{total}}…',
     drop: 'Drop to add frames',
+    resizeFilmstrip: 'Width of the frame list',
+    resizeInspector: 'Width of the fusion panel',
   },
   filmstrip: {
     title: 'Frames',
@@ -150,6 +152,13 @@ export const en = {
     moveDown: 'Move {{name}} down',
     add: 'Add…',
     clear: 'Clear',
+    sharpness: 'Sharpness',
+    curveLabel: 'Sharpness of {{count}} frames; frame {{best}} is the sharpest.',
+    curveTip: 'Frame {{index}} · {{value}} %',
+    sharpnessValue: 'Sharpness {{value}} %',
+    share: 'share {{value}} %',
+    metaHelp:
+      'Sharpness compared with the sharpest frame; share: the part of the picture where this frame is in best focus.',
   },
   viewer: {
     fit: 'Fit',
@@ -159,6 +168,15 @@ export const en = {
     frame: 'Frame {{index}} · {{name}}',
     result: 'Result · {{width}} × {{height}} px',
     hint: 'Render to see the sharp result here.',
+    contributions: 'Contributions',
+    contributionsHelp: 'Show which frame is in best focus where',
+    contributionTitle: 'Frame in best focus',
+    contributionTip: 'Frame {{index}} · {{name}}',
+    frameNumber: 'Frame {{index}}',
+    opacity: 'Opacity',
+    contributionLoading: 'Measuring…',
+    contributionMissing: 'Not available for this result. Render again.',
+    contributionHint: 'Click to select that frame.',
   },
   inspector: {
     title: 'Fusion',

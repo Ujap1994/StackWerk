@@ -1,9 +1,10 @@
 /**
  * The complete stacking flow in the real app with the synthetic demo stack:
- * import a folder, render, export; previews of another method; and
+ * import a folder, render, export; previews of another method; the
+ * sharpness curve and the contribution map; resizing the panels; and
  * cancelling a render.
  */
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -75,6 +76,62 @@ test('a running render can be cancelled', async () => {
     await page.getByTestId('render').click();
     await page.getByTestId('cancel').click();
     await expect(page.getByTestId('render')).toBeEnabled({ timeout: 60_000 });
+    await expect(page.getByTestId('banner')).toHaveCount(0);
+  } finally {
+    await close();
+    removeTemp(folder);
+  }
+});
+
+test('shows sharpness, contributions and resizable panels', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'stackwerk-demo-'));
+  const demo = join(folder, 'StackWerk Demo');
+  await createDemoStack(demo, 6, 960, 640);
+  const { app, page, close, userDataDir } = await launchApp();
+  try {
+    await waitForEngine(page);
+    await stubDialogs(app, [demo]);
+    await page.getByTestId('open-folder').click();
+    await expect(page.getByTestId('frame')).toHaveCount(6);
+    // Every frame has a sharpness; the sharpest one is at 100 %.
+    await expect(page.getByTestId('frame-meta').filter({ hasText: 'Sharpness 100 %' })).toHaveCount(
+      1,
+    );
+    await expect(page.getByTestId('sharpness-curve')).toBeVisible();
+
+    // Drag the frame list wider; the width is kept in the settings.
+    const splitter = page.getByTestId('splitter-filmstrip');
+    const box = await splitter.boundingBox();
+    expect(box).not.toBeNull();
+    const x = box!.x + box!.width / 2;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 80, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(splitter).toHaveAttribute('aria-valuenow', '360');
+    await expect
+      .poll(() => {
+        const stored = JSON.parse(readFileSync(join(userDataDir, 'settings.json'), 'utf8')) as {
+          panels?: unknown;
+        };
+        return stored.panels;
+      })
+      .toEqual({ filmstrip: 360, inspector: 300 });
+    await page.getByTestId('splitter-inspector').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('splitter-inspector')).toHaveAttribute('aria-valuenow', '316');
+
+    // The contribution map of the result from the real engine.
+    await page.getByTestId('render').click();
+    await expect(page.getByTestId('export')).toBeEnabled({ timeout: 120_000 });
+    await page.getByTestId('contributions').click();
+    await expect(page.getByTestId('contribution-map')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('contribution-legend')).toContainText('Frame 6');
+    await expect(page.getByTestId('frame-meta').filter({ hasText: 'share' })).toHaveCount(6);
+    const canvas = await page.getByTestId('viewer-canvas').boundingBox();
+    await page.mouse.move(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2);
+    await expect(page.getByTestId('contribution-tip')).toContainText('Frame');
     await expect(page.getByTestId('banner')).toHaveCount(0);
   } finally {
     await close();

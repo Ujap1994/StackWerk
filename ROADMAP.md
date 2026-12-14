@@ -506,7 +506,7 @@ Goal: a modern, fluid, self-explanatory interface.
 
 - [x] Design system: tokens, dark (default) and light theme, accent color,
       typography, motion; consistent icons.
-- [ ] Layout: resizable panels; filmstrip with a per-frame sharpness curve;
+- [x] Layout: resizable panels; filmstrip with a per-frame sharpness curve;
       contribution overlay that shows which frame is used where.
 - [ ] Viewer: pixel-accurate 1:1 up to 1600 %, loupe, split and side-by-side
       compare (result vs. source frame vs. another method) with synced zoom,

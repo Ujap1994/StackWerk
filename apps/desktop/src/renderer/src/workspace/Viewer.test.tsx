@@ -11,7 +11,15 @@ describe('Viewer', () => {
   it('shows nothing without a frame or a result', () => {
     render(
       <I18nextProvider i18n={createI18n()}>
-        <Viewer frame={null} frameIndex={0} result={null} loadTile={vi.fn()} />
+        <Viewer
+          frame={null}
+          frameIndex={0}
+          result={null}
+          loadTile={vi.fn()}
+          contributions={null}
+          onContributions={vi.fn()}
+          onPick={vi.fn()}
+        />
       </I18nextProvider>,
     );
     expect(screen.getByTestId('viewer-caption')).toHaveTextContent('');
@@ -39,7 +47,15 @@ describe('Viewer', () => {
     };
     render(
       <I18nextProvider i18n={createI18n()}>
-        <Viewer frame={null} frameIndex={0} result={result} loadTile={loadTile} />
+        <Viewer
+          frame={null}
+          frameIndex={0}
+          result={result}
+          loadTile={loadTile}
+          contributions={null}
+          onContributions={vi.fn()}
+          onPick={vi.fn()}
+        />
       </I18nextProvider>,
     );
     fireEvent.click(screen.getByTestId('actual-size'));
@@ -54,5 +70,39 @@ describe('Viewer', () => {
     });
     expect(screen.queryByTestId('viewer-tile')).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('draws the contribution map only where a canvas can be drawn', () => {
+    const result = {
+      width: 300,
+      height: 200,
+      method: 'depthmap' as const,
+      preview: 'data:p',
+      flagged: [],
+      fusion: { preset: null, method: 'depthmap' as const },
+      full: true,
+    };
+    const contributions = {
+      map: { width: 1, height: 1, frames: 1, values: new Uint16Array(1) },
+      failed: false,
+      frames: [{ position: 0, name: 'a.tif' }],
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    render(
+      <I18nextProvider i18n={createI18n()}>
+        <Viewer
+          frame={null}
+          frameIndex={0}
+          result={result}
+          loadTile={vi.fn()}
+          contributions={contributions}
+          onContributions={vi.fn()}
+          onPick={vi.fn()}
+        />
+      </I18nextProvider>,
+    );
+    const map = screen.getByTestId<HTMLCanvasElement>('contribution-map');
+    expect(map.width).toBe(1);
+    expect(screen.getByTestId('contribution-legend')).toHaveTextContent('Frame 1');
   });
 });

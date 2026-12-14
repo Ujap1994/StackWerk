@@ -22,16 +22,21 @@ function setup(options: Parameters<typeof fakeApi>[0] = {}, settings: Partial<Se
   const client = new EngineClient(fakeTarget().target);
   const port = new FakePort(() => undefined);
   client.attach(port as unknown as MessagePort);
-  render(
-    <I18nextProvider i18n={createI18n()}>
+  const i18n = createI18n();
+  const tree = (patch: Partial<Settings>) => (
+    <I18nextProvider i18n={i18n}>
       <Workspace
         api={fake.api}
         client={client}
-        settings={{ ...DEFAULT_SETTINGS, ...settings }}
+        settings={{ ...DEFAULT_SETTINGS, ...patch }}
         welcome={(actions) => <div data-testid="welcome">{actions}</div>}
       />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
+  const view = render(tree(settings));
+  const rerender = (patch: Partial<Settings>) => {
+    view.rerender(tree(patch));
+  };
   const jobs = () => (port.sent as unknown as JobMessage[]).filter((m) => m.type === 'job.start');
   const last = () => jobs().at(-1)!;
   const lastOf = (method: string) =>
@@ -43,18 +48,29 @@ function setup(options: Parameters<typeof fakeApi>[0] = {}, settings: Partial<Se
       port.receive({ type: 'job.event', job, event });
     });
   };
-  return { fake, port, jobs, last, lastOf, reply };
+  return { fake, port, jobs, last, lastOf, reply, rerender };
 }
 
-const FRAMES = ['a.tif', 'b.tif', 'c.tif'].map((name) => ({
+const FRAMES = ['a.tif', 'b.tif', 'c.tif'].map((name, i) => ({
   path: `/s/${name}`,
   name,
   width: 120,
   height: 80,
   format: 'TIFF',
   focusDistance: null,
+  sharpness: [2, 0.5, 1][i],
   thumbnail: 'data:image/jpeg;base64,AA',
 }));
+
+/** Base64 of little-endian 16-bit values, as the engine sends depth maps. */
+function depthData(values: number[]): string {
+  const bytes = new Uint8Array(values.length * 2);
+  const view = new DataView(bytes.buffer);
+  values.forEach((v, i) => {
+    view.setUint16(i * 2, v, true);
+  });
+  return btoa(String.fromCharCode(...bytes));
+}
 
 async function imported(open: string[] = ['/s'], settings: Partial<Settings> = {}) {
   const ctx = setup({ open }, settings);
@@ -409,5 +425,179 @@ describe('Workspace', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('viewer-tile')).toBeNull();
     });
+  });
+
+  it('resizes the side panels and keeps their widths', async () => {
+    const ctx = await imported();
+    const grid = screen.getByTestId('filmstrip').parentElement!;
+    expect(grid.style.gridTemplateColumns).toBe('280px 0px minmax(0px, 1fr) 0px 300px');
+    const left = screen.getByTestId('splitter-filmstrip');
+    expect(left).toHaveAttribute('role', 'separator');
+    expect(left).toHaveAccessibleName('Width of the frame list');
+    // Moving or releasing without a drag does nothing.
+    fireEvent.pointerMove(left, { clientX: 500 });
+    fireEvent.pointerUp(left);
+    expect(ctx.fake.api.settings.set).not.toHaveBeenCalled();
+    fireEvent.pointerDown(left, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(left, { clientX: 160 });
+    expect(left).toHaveAttribute('aria-valuenow', '340');
+    expect(grid.style.gridTemplateColumns).toBe('340px 0px minmax(0px, 1fr) 0px 300px');
+    // Dragged beyond the limit: the widest width.
+    fireEvent.pointerMove(left, { clientX: 900 });
+    fireEvent.pointerUp(left);
+    expect(ctx.fake.api.settings.set).toHaveBeenLastCalledWith({
+      panels: { filmstrip: 520, inspector: 300 },
+    });
+    fireEvent.doubleClick(left);
+    expect(left).toHaveAttribute('aria-valuenow', '280');
+    expect(ctx.fake.api.settings.set).toHaveBeenLastCalledWith({
+      panels: { filmstrip: 280, inspector: 300 },
+    });
+
+    // The inspector is on the right: moving left widens it.
+    const right = screen.getByTestId('splitter-inspector');
+    fireEvent.keyDown(right, { key: 'ArrowLeft' });
+    expect(right).toHaveAttribute('aria-valuenow', '316');
+    fireEvent.keyDown(right, { key: 'ArrowRight' });
+    expect(right).toHaveAttribute('aria-valuenow', '300');
+    fireEvent.keyDown(right, { key: 'End' });
+    expect(right).toHaveAttribute('aria-valuenow', '520');
+    fireEvent.keyDown(right, { key: 'Home' });
+    expect(right).toHaveAttribute('aria-valuenow', '260');
+    fireEvent.keyDown(right, { key: 'a' });
+    expect(right).toHaveAttribute('aria-valuenow', '260');
+    fireEvent.pointerDown(right, { clientX: 500, pointerId: 2 });
+    fireEvent.pointerMove(right, { clientX: 450 });
+    fireEvent.pointerCancel(right);
+    expect(right).toHaveAttribute('aria-valuenow', '310');
+    fireEvent.doubleClick(right);
+    expect(right).toHaveAttribute('aria-valuenow', '300');
+
+    // Widths stored elsewhere (another window) are taken over.
+    ctx.rerender({ panels: { filmstrip: 400, inspector: 360 } });
+    expect(grid.style.gridTemplateColumns).toBe('400px 0px minmax(0px, 1fr) 0px 360px');
+  });
+
+  it('shows the sharpness of every frame', async () => {
+    await imported();
+    const metas = screen.getAllByTestId('frame-meta');
+    expect(metas.map((m) => m.textContent)).toEqual([
+      'Sharpness 100 %',
+      'Sharpness 25 %',
+      'Sharpness 50 %',
+    ]);
+    const curve = within(screen.getByTestId('sharpness-curve')).getByRole('img');
+    expect(curve).toHaveAccessibleName('Sharpness of 3 frames; frame 1 is the sharpest.');
+    // Without a size the pointer is at the first frame.
+    fireEvent.pointerMove(curve, { clientX: 70 });
+    expect(screen.getByTestId('curve-tip')).toHaveTextContent('Frame 1 · 100 %');
+    vi.spyOn(curve, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      width: 100,
+    } as DOMRect);
+    fireEvent.pointerMove(curve, { clientX: 60 });
+    expect(screen.getByTestId('curve-tip')).toHaveTextContent('Frame 2 · 25 %');
+    fireEvent.click(curve, { clientX: 200 });
+    expect(screen.getByTestId('viewer-caption')).toHaveTextContent('Frame 3 · c.tif');
+    expect(screen.getByTestId('curve-selected')).toHaveAttribute('x1', '99');
+    fireEvent.pointerLeave(curve);
+    expect(screen.queryByTestId('curve-tip')).toBeNull();
+    // Excluded frames are marked at the bottom of the curve.
+    fireEvent.click(screen.getByLabelText('Include b.tif'));
+    expect(screen.getByTestId('curve-excluded')).toHaveAttribute('d', 'M50.00 36V40');
+  });
+
+  it('shows which frame is in best focus where', async () => {
+    const ctx = await imported();
+    fireEvent.click(screen.getByLabelText('Include b.tif'));
+    expect(screen.getByTestId('contributions')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('render'));
+    const result = (preview: string) => ({
+      type: 'result',
+      result: { width: 300, height: 200, method: 'pyramid', preview, frames: [] },
+    });
+    ctx.reply(result('data:p'));
+    await screen.findByText('Result · 300 × 200 px');
+    const toggle = screen.getByTestId('contributions');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(ctx.last().method).toBe('result.depth');
+    });
+    expect(ctx.last().params).toEqual({ method: 'pyramid', preset: 'insects', maxSize: 1024 });
+    const legend = screen.getByTestId('contribution-legend');
+    expect(legend).toHaveTextContent('Measuring…');
+    expect(legend).toHaveTextContent('Frame 1');
+    expect(legend).toHaveTextContent('Frame 3');
+    // 3 × 2 map pixels: frame a on the left, c on the right.
+    ctx.reply({
+      type: 'result',
+      result: {
+        width: 3,
+        height: 2,
+        frames: 2,
+        data: depthData([0, 0, 65535, 0, 65535, 65535]),
+      },
+    });
+    const map = await screen.findByTestId('contribution-map');
+    expect(legend).toHaveTextContent('Click to select that frame.');
+    expect(screen.getAllByTestId('frame-meta').map((m) => m.textContent)).toEqual([
+      'Sharpness 100 % · share 50 %',
+      'Sharpness 25 %',
+      'Sharpness 50 % · share 50 %',
+    ]);
+    fireEvent.change(screen.getByTestId('contribution-opacity'), { target: { value: '50' } });
+    expect(map.style.opacity).toBe('0.5');
+
+    // The 300 × 200 result is centered at 100 % in the 800 × 600 viewer.
+    const canvas = screen.getByTestId('viewer-canvas');
+    fireEvent.pointerMove(canvas, { clientX: 250 + 250, clientY: 200 + 50 });
+    expect(screen.getByTestId('contribution-tip')).toHaveTextContent('Frame 3 · c.tif');
+    // Dragging pans; a click selects the frame.
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250 });
+    fireEvent.pointerMove(canvas, { clientX: 520, clientY: 250 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getByTestId('viewer-caption')).toHaveTextContent('Result');
+    expect(screen.getAllByTitle('a.tif')[0]).toHaveAttribute('aria-current', 'true');
+    fireEvent.pointerDown(canvas, { clientX: 520, clientY: 250 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getAllByTitle('c.tif')[0]).toHaveAttribute('aria-current', 'true');
+    // Off the image: no frame.
+    fireEvent.pointerMove(canvas, { clientX: 5, clientY: 5 });
+    expect(screen.queryByTestId('contribution-tip')).toBeNull();
+    // The legend's controls do not pan the image.
+    fireEvent.pointerDown(legend, { clientX: 1, clientY: 1 });
+    fireEvent.pointerUp(canvas);
+
+    // Off and on again: the map is still there.
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('contribution-legend')).toBeNull();
+    expect(screen.getAllByTestId('frame-meta')[0]).toHaveTextContent(/^Sharpness 100 %$/);
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('contribution-map')).toBeInTheDocument();
+
+    // A new result whose map the engine cannot make.
+    fireEvent.click(screen.getByTestId('render'));
+    ctx.reply(result('data:q'), ctx.lastOf('stack.render').job);
+    await waitFor(() => {
+      expect(ctx.jobs().filter((j) => j.method === 'result.depth')).toHaveLength(3);
+    });
+    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } });
+    expect(
+      await screen.findByText('Not available for this result. Render again.'),
+    ).toBeInTheDocument();
+
+    // A map that arrives after the overlay was switched off is dropped.
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    const late = ctx.last().job;
+    fireEvent.click(toggle);
+    ctx.reply({ type: 'error', error: { code: 'invalidRequest', message: 'none' } }, late);
+    ctx.reply(
+      { type: 'result', result: { width: 1, height: 1, frames: 2, data: depthData([0]) } },
+      late,
+    );
+    expect(screen.queryByTestId('contribution-legend')).toBeNull();
   });
 });

@@ -7,13 +7,15 @@ import {
   includedPaths,
   INITIAL_STATE,
   reduce,
+  relativeTo,
   sameFusion,
+  stackFrames,
   type Action,
   type Frame,
   type WorkspaceState,
 } from './model';
 
-function frame(name: string, path = `/stack/${name}`): Omit<Frame, 'included'> {
+function frame(name: string, path = `/stack/${name}`, sharpness = 1): Omit<Frame, 'included'> {
   return {
     path,
     name,
@@ -21,6 +23,7 @@ function frame(name: string, path = `/stack/${name}`): Omit<Frame, 'included'> {
     height: 8,
     format: 'TIFF',
     focusDistance: null,
+    sharpness,
     thumbnail: 'data:x',
   };
 }
@@ -137,5 +140,18 @@ describe('workspace model', () => {
     expect(fraction({ stage: 'align', done: 1, total: 4 })).toBe(0.25);
     expect(fraction({ stage: 'align', done: 5, total: 4 })).toBe(1);
     expect(fraction({ stage: 'align', done: 0, total: 0 })).toBe(0);
+  });
+
+  it('scales sharpness to the sharpest frame and lists the stack', () => {
+    const frames = [frame('a', '/a', 2), frame('b', '/b', 0.5), frame('c', '/c', 1)].map(
+      (f, i) => ({ ...f, included: i !== 1 }),
+    );
+    expect(frames.map(relativeTo(frames))).toEqual([1, 0.25, 0.5]);
+    const blank = frames.map((f) => ({ ...f, sharpness: 0 }));
+    expect(blank.map(relativeTo(blank))).toEqual([0, 0, 0]);
+    expect(stackFrames(frames)).toEqual([
+      { position: 0, name: 'a' },
+      { position: 2, name: 'c' },
+    ]);
   });
 });

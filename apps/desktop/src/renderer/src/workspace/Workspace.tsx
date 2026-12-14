@@ -1,16 +1,24 @@
-import { useState, type DragEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { StackWerkApi } from '@shared/api';
-import type { Settings } from '@shared/settings';
+import { DEFAULT_PANELS, PANEL_RANGE, type PanelWidths, type Settings } from '@shared/settings';
 
+import { Splitter } from '../components/Splitter';
 import type { EngineClient } from '../engine-client';
+import { shares, type DepthMap } from './contribution';
 import { ExportDialog } from './ExportDialog';
 import { Filmstrip } from './Filmstrip';
 import { Inspector } from './Inspector';
-import { fraction, includedPaths } from './model';
+import { fraction, includedPaths, stackFrames } from './model';
 import { useWorkspace } from './use-workspace';
-import { Viewer } from './Viewer';
+import { Viewer, type ContributionView } from './Viewer';
+
+/** A loaded contribution map, for the result whose preview is `key`. */
+interface LoadedMap {
+  readonly key: string;
+  readonly map: DepthMap | null;
+}
 
 /** The stacking workspace: import, filmstrip, viewer, inspector and export. */
 export function Workspace({
@@ -30,6 +38,61 @@ export function Workspace({
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const busy = state.importing !== null || state.rendering !== null;
+
+  // Panel widths: live while dragging, stored at the end of a change.
+  const [panels, setPanels] = useState<PanelWidths>(settings.panels);
+  const [storedPanels, setStoredPanels] = useState(settings.panels);
+  if (storedPanels !== settings.panels) {
+    setStoredPanels(settings.panels);
+    setPanels(settings.panels);
+  }
+  const resize = (key: keyof PanelWidths, width: number): void => {
+    setPanels((p) => ({ ...p, [key]: width }));
+  };
+  const keep = (key: keyof PanelWidths, width: number): void => {
+    void api.settings.set({ panels: { ...panels, [key]: width } });
+  };
+
+  // The contribution map of the shown result, loaded while it is on.
+  const [showMap, setShowMap] = useState(false);
+  const [loaded, setLoaded] = useState<LoadedMap | null>(null);
+  const preview = state.result?.preview ?? null;
+  const fusion = state.result?.fusion ?? null;
+  const { loadDepth } = workspace;
+  useEffect(() => {
+    if (!showMap || preview === null || fusion === null) {
+      return;
+    }
+    let active = true;
+    const done = (map: DepthMap | null): void => {
+      if (active) {
+        setLoaded({ key: preview, map });
+      }
+    };
+    loadDepth(fusion).then(done, () => {
+      done(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [showMap, preview, fusion, loadDepth]);
+  const current = loaded !== null && loaded.key === preview ? loaded : null;
+  const map = showMap ? (current?.map ?? null) : null;
+  const contributions: ContributionView | null = showMap
+    ? {
+        map,
+        failed: current !== null && current.map === null,
+        frames: stackFrames(state.frames),
+      }
+    : null;
+  const frameShares = useMemo(() => {
+    if (map === null) {
+      return null;
+    }
+    const byFrame = shares(map);
+    const share = new Map(stackFrames(state.frames).map((f, k) => [f.position, byFrame[k]]));
+    return state.frames.map((_, i) => share.get(i));
+  }, [map, state.frames]);
 
   const open = (kind: 'files' | 'folder'): void => {
     void api.files.open(kind).then((paths) => workspace.importPaths(paths));
@@ -117,14 +180,37 @@ export function Workspace({
       {state.frames.length === 0 ? (
         welcome(importActions)
       ) : (
-        <div className="workspace__grid">
+        <div
+          className="workspace__grid"
+          style={{
+            gridTemplateColumns: `${panels.filmstrip}px 0 minmax(0, 1fr) 0 ${panels.inspector}px`,
+          }}
+        >
           <Filmstrip
             frames={state.frames}
             selected={state.selected}
             disabled={busy}
+            contributions={frameShares}
             dispatch={dispatch}
             onAdd={() => {
               open('files');
+            }}
+          />
+          <Splitter
+            label={t('workspace.resizeFilmstrip')}
+            testId="splitter-filmstrip"
+            value={panels.filmstrip}
+            {...PANEL_RANGE.filmstrip}
+            grow={1}
+            onChange={(width) => {
+              resize('filmstrip', width);
+            }}
+            onCommit={(width) => {
+              keep('filmstrip', width);
+            }}
+            onReset={() => {
+              resize('filmstrip', DEFAULT_PANELS.filmstrip);
+              keep('filmstrip', DEFAULT_PANELS.filmstrip);
             }}
           />
           <Viewer
@@ -132,6 +218,28 @@ export function Workspace({
             frameIndex={state.selected}
             result={state.result}
             loadTile={workspace.loadTile}
+            contributions={contributions}
+            onContributions={setShowMap}
+            onPick={(index) => {
+              dispatch({ type: 'select', index });
+            }}
+          />
+          <Splitter
+            label={t('workspace.resizeInspector')}
+            testId="splitter-inspector"
+            value={panels.inspector}
+            {...PANEL_RANGE.inspector}
+            grow={-1}
+            onChange={(width) => {
+              resize('inspector', width);
+            }}
+            onCommit={(width) => {
+              keep('inspector', width);
+            }}
+            onReset={() => {
+              resize('inspector', DEFAULT_PANELS.inspector);
+              keep('inspector', DEFAULT_PANELS.inspector);
+            }}
           />
           <Inspector
             fusion={state.fusion}

@@ -108,8 +108,13 @@ fn imports_files_and_folders() {
     );
     assert_eq!(expand(&[dir.path().join("missing")]), [] as [PathBuf; 0]);
     let recorder = Recorder::new(usize::MAX);
-    let frames = import(&[dir.path().to_path_buf()], 64, &recorder).unwrap();
+    let frames = import(&[dir.path().to_path_buf()], 64, 1 << 30, &recorder).unwrap();
     assert_eq!(frames.len(), 2);
+    assert!(frames.iter().all(|f| f.sharpness > 0.0));
+    assert_eq!(
+        import(&[dir.path().join("missing")], 64, 1 << 30, &recorder).unwrap(),
+        []
+    );
     assert_eq!(
         (frames[0].width, frames[0].height, frames[0].format),
         (160, 120, "TIFF")
@@ -121,7 +126,7 @@ fn imports_files_and_folders() {
         Some(&(Stage::Import, 2, 2))
     );
     assert!(matches!(
-        import(&files, 64, &Recorder::new(0)),
+        import(&files, 64, 1 << 30, &Recorder::new(0)),
         Err(PipelineError::Cancelled)
     ));
 }
@@ -244,6 +249,17 @@ fn proxies_preview_every_method_and_alignments_carry_over() {
     }
     let (uncropped, _) = proxies.fuse(&Settings::default(), false, false);
     assert_eq!(uncropped.width(), 160);
+    // The depth map alone: the same as the one of the Depth Map method.
+    let settings = Settings {
+        method: Method::DepthMap,
+        ..Settings::default()
+    };
+    assert_eq!(
+        Some(proxies.depth(&settings, true)),
+        proxies.fuse(&settings, false, true).1
+    );
+    assert_eq!(proxies.depth(&settings, false).width(), 160);
+    assert_eq!(proxies.count(), 4);
     // The known alignment gives the same result without ordering and aligning.
     let recorder = Recorder::new(usize::MAX);
     let again = stack(

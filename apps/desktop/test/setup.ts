@@ -56,3 +56,30 @@ class FakeResizeObserver {
 }
 
 Object.assign(globalThis, { ResizeObserver: FakeResizeObserver });
+
+if (typeof Element !== 'undefined') {
+  /** jsdom does not lay out: scrolling into view does nothing. */
+  Element.prototype.scrollIntoView = function scrollIntoView() {
+    // Nothing to scroll.
+  };
+  /** jsdom knows no active pointers: capturing one does nothing. */
+  Element.prototype.setPointerCapture = function setPointerCapture() {
+    // Nothing to capture.
+  };
+}
+
+if (typeof HTMLCanvasElement !== 'undefined') {
+  /** jsdom has no canvas: a 2D context that only keeps image data. */
+  Object.assign(HTMLCanvasElement.prototype, {
+    getContext() {
+      return {
+        createImageData: (width: number, height: number) => ({
+          width,
+          height,
+          data: new Uint8ClampedArray(width * height * 4),
+        }),
+        putImageData: () => undefined,
+      };
+    },
+  });
+}

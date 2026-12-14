@@ -20,8 +20,8 @@ RAW files from most cameras, DNG, TIFF, JPEG, PNG and WebP; other files are
 skipped.
 
 While the frames are read, a progress bar shows how many are done. RAW files
-are read at half size for the thumbnails, which is fast; the full resolution
-is used when you render.
+are read at half size for the thumbnails, which is fast, and several frames
+are read at the same time; the full resolution is used when you render.
 
 ## 2. Check the frames
 
@@ -35,6 +35,33 @@ position in the stack. Click a thumbnail to look at that frame in the viewer.
 - **Change the order** with the arrows next to each frame. The stack is used
   in the order of this list, from the first focus position to the last.
 - **Add…** imports more frames; **Clear** starts over.
+
+### Sharpness of every frame
+
+Above the list, the **Sharpness** curve shows how much detail is in focus in
+each frame, from the first frame (left) to the last (right). Every frame also
+shows its value below its name and as a bar under its thumbnail; the
+sharpest frame of the stack is 100 %.
+
+- In a regular stack the curve changes smoothly: it rises where the focus
+  moves over large parts of the subject and falls where it moves over little.
+- A **sudden dip** marks a frame that is blurred as a whole, for example by a
+  moving subject, a bumped tripod or a missed flash. Look at it and leave it
+  out if it adds nothing.
+- Frames at the **ends** with a low value often show only blur in front of or
+  behind the subject.
+
+Point at the curve to see a frame's number and value, and click it to select
+that frame. Frames you left out are marked with a tick below the curve.
+
+### Panel sizes
+
+Drag the border between the frame list and the viewer, or between the viewer
+and the **Fusion** panel, to make a panel wider or narrower. With the keyboard,
+move the focus to the border (<kbd>Tab</kbd>) and use <kbd>←</kbd> and
+<kbd>→</kbd>; <kbd>Home</kbd> and <kbd>End</kbd> jump to the narrowest and
+widest size. A double click on the border goes back to the standard width.
+StackWerk remembers the widths.
 
 ## 3. Choose a method
 
@@ -93,6 +120,27 @@ at 100 % is the real result. **Fit** shows the whole image again.
 
 The result is cropped to the area every frame covers, so no frame leaves an
 empty border.
+
+### Which frame is used where
+
+<img class="screenshot" src="/screenshots/workspace-contributions.png" alt="The contribution map over the result, naming the frame under the pointer">
+
+**Contributions** colors the result by the frame that is in best focus at
+each point: light blue for the first frames, dark blue for the last ones,
+as the legend shows. This is where the Depth Map method takes its pixels from
+and where the other methods give a frame the most weight.
+
+- Point at the image to see the frame's number and name; click to select
+  that frame in the list.
+- **Opacity** in the legend blends the map with the result.
+- With the map on, every frame in the list also shows its **share**: the part
+  of the picture where it is in best focus. A frame with a share of 0 % adds
+  no sharp detail; the stack may not need it. Frames whose shares are spread
+  in small specks over a flat area usually only add noise there.
+
+The map is measured from the small copies of the aligned frames, so it is
+available as soon as a render (or a preview of another method) is shown.
+Click **Contributions** again to hide it.
 
 ## 6. Export
 

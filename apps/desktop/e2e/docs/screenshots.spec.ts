@@ -75,6 +75,14 @@ test('stacking workflow with the demo stack', async () => {
     await page.getByLabel(/Weighted/).check();
     await expect(page.getByTestId('preview-note')).toBeVisible();
     await shoot(page, 'workspace-preview');
+    // The contribution map of the full result, pointing at a frame.
+    await expect(page.getByTestId('preview-note')).toHaveCount(0, { timeout: 120_000 });
+    await page.getByTestId('contributions').click();
+    await expect(page.getByTestId('contribution-map')).toBeVisible({ timeout: 30_000 });
+    const canvas = await page.getByTestId('viewer-canvas').boundingBox();
+    await page.mouse.move(canvas!.x + canvas!.width * 0.4, canvas!.y + canvas!.height * 0.45);
+    await expect(page.getByTestId('contribution-tip')).toBeVisible();
+    await shoot(page, 'workspace-contributions');
   } finally {
     await close();
     removeTemp(folder);

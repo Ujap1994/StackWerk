@@ -3,8 +3,8 @@
 //! cancel it. Requests and events are JSON, so the Node.js addon only passes
 //! strings through.
 //!
-//! Methods: `stack.import`, `stack.render`, `stack.export`, `result.tile`
-//! and `demo.create`.
+//! Methods: `stack.import`, `stack.render`, `stack.preview`, `stack.export`,
+//! `result.tile`, `result.depth` and `demo.create`.
 //! The last rendered result is kept for export and for the viewer.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 use stackwerk_align::{
-    AlignOptions, Interpolation, MotionModel, OrderMode, ReferenceChoice, StackAlignment,
+    AlignOptions, Interpolation, MotionModel, OrderMode, Plane, ReferenceChoice, StackAlignment,
 };
 use stackwerk_color::{ColorSpace, OutputProfile};
 use stackwerk_fuse::{Method, Preset, Settings};
@@ -251,6 +251,7 @@ fn run(method: &str, params: &Value, job: &Job, current: &Current) -> Result<Val
         "stack.preview" => preview_settings(params, current),
         "stack.export" => export_result(params, current),
         "result.tile" => tile(params, current),
+        "result.depth" => depth(params, current),
         "demo.create" => demo(params),
         other => Err(Failure {
             code: "methodNotFound",
@@ -285,8 +286,20 @@ fn file_name(path: &Path) -> String {
     )
 }
 
+/// The memory budget of a request in bytes.
+fn memory_budget(params: &Value) -> u64 {
+    params["memoryBudget"]
+        .as_u64()
+        .unwrap_or(DEFAULT_MEMORY_BUDGET)
+}
+
 fn import_frames(params: &Value, job: &Job) -> Result<Value, Failure> {
-    let frames = import(&paths(params)?, size(params, "thumbnailSize", 256), job)?;
+    let frames = import(
+        &paths(params)?,
+        size(params, "thumbnailSize", 256),
+        memory_budget(params),
+        job,
+    )?;
     let list: Vec<Value> = frames
         .iter()
         .map(|f| {
@@ -297,6 +310,7 @@ fn import_frames(params: &Value, job: &Job) -> Result<Value, Failure> {
                 "height": f.height,
                 "format": f.format,
                 "focusDistance": f.focus_distance,
+                "sharpness": f.sharpness,
                 "thumbnail": jpeg_url(&f.thumbnail),
             })
         })
@@ -388,9 +402,7 @@ fn render(params: &Value, job: &Job, current: &Current) -> Result<Value, Failure
         depth_map: params["depthMap"].as_bool().unwrap_or(false),
         crop: params["crop"].as_bool().unwrap_or(true),
         decode: DecodeOptions::default(),
-        memory_budget: params["memoryBudget"]
-            .as_u64()
-            .unwrap_or(DEFAULT_MEMORY_BUDGET),
+        memory_budget: memory_budget(params),
         proxies: true,
         known_alignment: None,
         cache: None,
@@ -458,6 +470,43 @@ fn preview_settings(params: &Value, current: &Current) -> Result<Value, Failure>
         "method": method_name(settings.method),
         "preview": jpeg_url(&preview(&image, size(params, "previewSize", 2048))?),
         "proxy": true,
+    }))
+}
+
+/// The depth map of the last stack with the given fusion settings, from its
+/// proxies: where each frame is in best focus, as little-endian 16-bit
+/// values (0 = first frame, 65535 = last frame) of at most `maxSize`
+/// pixels on the longer side, cropped like the result.
+fn depth(params: &Value, current: &Current) -> Result<Value, Failure> {
+    let settings = settings(params)?;
+    let proxies = current
+        .rendered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .proxies
+        .clone()
+        .ok_or_else(no_result)?;
+    let depth = proxies.depth(&settings, params["crop"].as_bool().unwrap_or(true));
+    let plane = Plane::channel(&depth, 0);
+    let plane = plane.shrink(Plane::factor_for(
+        plane.width,
+        plane.height,
+        size(params, "maxSize", 1024),
+    ));
+    let bytes: Vec<u8> = plane
+        .data
+        .iter()
+        .flat_map(|&d| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // in 0..=65535
+            let value = (d.clamp(0.0, 1.0) * 65535.0).round() as u16;
+            value.to_le_bytes()
+        })
+        .collect();
+    Ok(json!({
+        "width": plane.width,
+        "height": plane.height,
+        "frames": proxies.count(),
+        "data": base64(&bytes),
     }))
 }
 

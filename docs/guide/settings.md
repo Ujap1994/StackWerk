@@ -55,6 +55,12 @@ example a fast external SSD), **Use default** goes back.
 The export dialog starts with the format, bit depth, color space and metadata
 choice of your last export.
 
+## Panel sizes
+
+The widths of the frame list and the **Fusion** panel are kept when you
+change them in the workspace (see
+[Panel sizes](./stacking.md#panel-sizes)).
+
 ## Where settings are stored
 
 Settings are saved in a small file `settings.json` in your user profile:

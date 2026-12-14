@@ -25,6 +25,8 @@ export interface Frame {
   readonly height: number;
   readonly format: string;
   readonly focusDistance: number | null;
+  /** How much detail is in focus (engine units, comparable within a stack). */
+  readonly sharpness: number;
   readonly thumbnail: string;
   readonly included: boolean;
 }
@@ -195,6 +197,17 @@ export function defaultExportPath(frames: readonly Frame[], extension: string): 
   const dot = first.name.lastIndexOf('.');
   const stem = dot > 0 ? first.name.slice(0, dot) : first.name;
   return `${directory}${stem}-stacked.${extension}`;
+}
+
+/** A frame's sharpness relative to the sharpest of `frames` (0..1). */
+export function relativeTo(frames: readonly Frame[]): (frame: Frame) => number {
+  const best = Math.max(0, ...frames.map((f) => f.sharpness));
+  return (frame) => (best > 0 ? frame.sharpness / best : 0);
+}
+
+/** The frames of the stack (the included ones) with their filmstrip positions. */
+export function stackFrames(frames: readonly Frame[]): { position: number; name: string }[] {
+  return frames.flatMap((f, position) => (f.included ? [{ position, name: f.name }] : []));
 }
 
 /** 0..1 for a progress bar (0 while the total is unknown). */

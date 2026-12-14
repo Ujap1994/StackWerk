@@ -14,11 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings for the memory StackWerk may use while stacking (automatic: a
   quarter of the computer's memory) and the folder for its scratch files.
 - The export dialog starts with the choices of the last export.
+- Resizable frame list and fusion panel: drag the borders or use the
+  keyboard; StackWerk remembers the widths.
+- A sharpness curve above the frame list and a sharpness value for every
+  frame, to spot blurred frames and empty ends of a stack.
+- **Contributions** in the viewer: a map of the frame in best focus at each
+  point of the result, with the frame's name under the pointer, a click to
+  select it, adjustable opacity, and each frame's share of the picture in
+  the frame list. The engine has a new `result.depth` job for it.
 
 ### Changed
 
 - A type scale and motion tokens for the whole interface; no animations when
   the system asks for reduced motion.
+- Importing reads several frames at the same time (within the memory budget)
+  and measures their sharpness.
 
 ## [0.6.0] - 2026-12-13
 
